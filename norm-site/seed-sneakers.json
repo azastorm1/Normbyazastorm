@@ -1,0 +1,19 @@
+[
+ { "brand": "New Balance", "model": "9060", "color": "grey", "styles": ["street", "sport"], "price": 0, "photo": "/images/sneakers/new-balance-9060.jpg" },
+ { "brand": "New Balance", "model": "2002R", "color": "grey", "styles": ["street", "min"], "price": 0, "photo": "/images/sneakers/new-balance-2002r.jpg" },
+ { "brand": "New Balance", "model": "1906R", "color": "white", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/new-balance-1906r.jpg" },
+ { "brand": "ASICS", "model": "Gel-Kayano 14", "color": "white", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/asics-gel-kayano-14.jpg" },
+ { "brand": "ASICS", "model": "Gel-NYC", "color": "grey", "styles": ["street", "min"], "price": 0, "photo": "/images/sneakers/asics-gel-nyc.jpg" },
+ { "brand": "Salomon", "model": "XT-6", "color": "black", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/salomon-xt-6.jpg" },
+ { "brand": "Salomon", "model": "ACS Pro", "color": "grey", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/salomon-acs-pro.jpg" },
+ { "brand": "Nike", "model": "P-6000", "color": "white", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/nike-p-6000.jpg" },
+ { "brand": "Nike", "model": "Vomero 5", "color": "black", "styles": ["sport", "min"], "price": 0, "photo": "/images/sneakers/nike-vomero-5.jpg" },
+ { "brand": "Adidas", "model": "Samba OG", "color": "white", "styles": ["min", "street"], "price": 0, "photo": "/images/sneakers/adidas-samba-og.jpg" },
+ { "brand": "Adidas", "model": "Campus 00s", "color": "black", "styles": ["street", "graph"], "price": 0, "photo": "/images/sneakers/adidas-campus-00s.jpg" },
+ { "brand": "On Running", "model": "Cloud 5", "color": "black", "styles": ["sport", "min"], "price": 0, "photo": "/images/sneakers/on-cloud-5.jpg" },
+ { "brand": "On Running", "model": "Cloudmonster", "color": "black", "styles": ["sport", "street"], "price": 0, "photo": "/images/sneakers/on-cloudmonster.jpg" },
+ { "brand": "Skechers", "model": "Uno", "color": "white", "styles": ["street", "min"], "price": 0, "photo": "/images/sneakers/skechers-uno.jpg" },
+ { "brand": "Skechers", "model": "D'Lites", "color": "white", "styles": ["street", "sport"], "price": 0, "photo": "/images/sneakers/skechers-dlites.jpg" },
+ { "brand": "Golden Goose", "model": "Super-Star", "color": "white", "styles": ["street", "graph"], "price": 0, "photo": "/images/sneakers/golden-goose-super-star.jpg" },
+ { "brand": "Golden Goose", "model": "Ball Star", "color": "beige", "styles": ["street", "graph"], "price": 0, "photo": "/images/sneakers/golden-goose-ball-star.jpg" }
+]

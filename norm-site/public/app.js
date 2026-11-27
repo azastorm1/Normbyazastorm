@@ -1,0 +1,935 @@
+(function () {
+  'use strict';
+  var I = window.I18N, lang = 'ru';
+  try { lang = localStorage.getItem('lang') || ''; } catch (e) {}
+  if (!I[lang]) { var nl = (navigator.language || 'ru').slice(0, 2); lang = I[nl] ? nl : 'ru'; }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var T = function (k) { return (I[lang] && I[lang][k]) || I.ru[k] || k; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var CATS = ['tee', 'polo', 'hoodie', 'cap', 'joggers'];
+  var FONTS = ['Manrope', 'Inter', 'Montserrat', 'Unbounded', 'Russo One', 'Bebas Neue', 'Oswald', 'Playfair Display', 'Cormorant Garamond', 'Righteous', 'Bowlby One', 'Rubik Mono One', 'Pacifico', 'Lobster', 'Marck Script', 'Caveat', 'Comfortaa', 'Mrs Saint Delafield'];
+  var SHOP_CATS = ['tee', 'polo', 'hoodie', 'cap', 'joggers', 'shorts', 'sneakers'];
+  var BRANDS = ['New Balance', 'ASICS', 'Salomon', 'Nike', 'Adidas', 'On Running', 'Skechers', 'Golden Goose'];
+  var DATA = null, PRODUCTS = [], CART = [];
+
+  try { CART = JSON.parse(localStorage.getItem('cart') || '[]') || []; } catch (e) { CART = []; }
+
+  function money(n) {
+    if (!n) return T('price') === 'Стоимость' ? 'по запросу' : 'on request';
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0сум';
+  }
+  function L(o, fb) { return o ? (o[lang] || o.ru || fb || '') : (fb || ''); }
+  function catName(c) { return T(c) || c; }
+
+  // ---------------- язык ----------------
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (e) { e.textContent = T(e.dataset.i18n); });
+    document.querySelectorAll('#lang button').forEach(function (b) { b.classList.toggle('on', b.dataset.l === lang); });
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+    if (DATA) { renderFilters(); renderShop(); renderQuiz(); renderLook(); renderBuilderControls(); updateCartUI(); renderSocials(); renderCollection(); draw(); }
+  }
+  $('lang').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    lang = b.dataset.l; applyLang();
+  });
+
+  // ---------------- данные ----------------
+  function load() {
+    fetch('/api/public', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      DATA = d;
+      PRODUCTS = (d.products || []).slice();
+      applyLang();
+      renderCollection();
+      renderSocials();
+      updateCartUI();
+    }).catch(function (e) {
+      console.error('LOAD FAIL', e && e.message, e && e.stack);
+      var box = $('shopGrid'); if (box) box.innerHTML = '<p class="sub">Не удалось загрузить данные. Обновите страницу.</p>';
+    });
+  }
+
+  function colors() { return (DATA && DATA.settings.colors) || [{ id: 'navy', hex: '#16213a', ru: 'Тёмно-синяя' }]; }
+  function sizes() { return (DATA && DATA.settings.sizes) || ['S', 'M', 'L', 'XL']; }
+  function prices() { return (DATA && DATA.settings.prices) || { base: 0, print: 0, custom: 0 }; }
+
+  // ---------------- квиз ----------------
+  var quiz = { item: '', size: '', style: '' };
+  function quizModel() {
+    return [
+      { k: 'item', q: 'q1', opts: [['tee', 'q1a'], ['hoodie', 'q1b'], ['cap', 'q1c'], ['joggers', 'q1d']] },
+      { k: 'size', q: 'q2', opts: sizes().map(function (s) { return [s, s]; }) },
+      { k: 'style', q: 'q3', opts: [['min', 'q3a'], ['graph', 'q3b'], ['sport', 'q3c'], ['street', 'q3d']] }
+    ];
+  }
+  function renderQuiz() {
+    var box = $('quizSteps'); if (!box) return;
+    box.innerHTML = quizModel().map(function (s) {
+      return '<div class="qstep"><h4>' + esc(T(s.q)) + '</h4><div class="opts">' +
+        s.opts.map(function (o) {
+          var on = quiz[s.k] === o[0] ? ' class="on"' : '';
+          return '<button data-k="' + s.k + '" data-v="' + esc(o[0]) + '"' + on + '>' + esc(o[0] === o[1] ? o[1] : T(o[1])) + '</button>';
+        }).join('') + '</div></div>';
+    }).join('');
+    $('quizPick').disabled = !(quiz.item && quiz.size && quiz.style);
+  }
+  $('quizSteps').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    quiz[b.dataset.k] = b.dataset.v; renderQuiz();
+  });
+  var lookQuiz = null;
+  $('quizPick').addEventListener('click', function () {
+    lookQuiz = { item: quiz.item, size: quiz.size, style: quiz.style };
+    renderLook();
+    var look = $('look'); look.hidden = false;
+    FX.dealLook($('lookList').children, $('shoesList').firstElementChild, $('lookSum'));
+    look.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('quizAgain').addEventListener('click', function () {
+    quiz = { item: '', size: '', style: '' }; lookQuiz = null; renderQuiz(); $('look').hidden = true;
+    document.getElementById('top').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---- цветовая логика ----
+  // насколько цвет X сочетается с цветом Y (0–10); матрица несимметрична: первый ключ — цвет одежды
+  var FIT = {
+    black:    { black: 9, white: 10, navy: 6, burgundy: 6, grey: 7, beige: 6 },
+    white:    { black: 9, white: 8,  navy: 8, burgundy: 7, grey: 8, beige: 7 },
+    navy:     { black: 6, white: 10, navy: 6, burgundy: 5, grey: 8, beige: 9 },
+    burgundy: { black: 8, white: 9,  navy: 4, burgundy: 6, grey: 7, beige: 8 },
+    grey:     { black: 9, white: 9,  navy: 8, burgundy: 8, grey: 6, beige: 7 },
+    beige:    { black: 8, white: 9,  navy: 9, burgundy: 8, grey: 7, beige: 8 }
+  };
+  var DARKNESS = { black: 1, navy: 1, burgundy: 1, grey: .5, white: 0, beige: 0 };
+  var HEX = { black: '#16171c', white: '#f4f3ef', navy: '#1d2c52', burgundy: '#6e1f33', grey: '#a3a5ad', beige: '#d8cbb3' };
+  var SLOT = { tee: 'top', polo: 'top', hoodie: 'top', joggers: 'bottom', shorts: 'bottom', cap: 'cap' };
+  var SLOT_W = { top: 1, bottom: 1, cap: .5 };
+
+  function pairFit(a, b) {
+    if (!FIT[a] || !FIT[b]) return 6;
+    return (FIT[a][b] + FIT[b][a]) / 2;
+  }
+  function hasStyle(p, st) { return (p.styles || []).indexOf(st) >= 0; }
+  function sizeFor(p, size) { return (p.sizes || []).indexOf(size) >= 0 ? size : (p.sizes || [])[0] || sizes()[0]; }
+
+  // образ: главная вещь по ответам + вещи, цвета которых сочетаются с ней
+  function buildOutfit(q) {
+    var pool = PRODUCTS.filter(function (p) { return p.available !== false && p.category !== 'sneakers' && SLOT[p.category]; });
+    var inSize = function (p) { return (p.sizes || []).indexOf(q.size) >= 0; };
+    var base = function (p) { return (inSize(p) ? 4 : 0) + (hasStyle(p, q.style) ? 6 : 0) + (p.color ? 1 : 0); };
+    var mains = pool.filter(function (p) { return p.category === q.item; });
+    mains.sort(function (a, b) { return base(b) - base(a); });
+    var main = mains[0] || null;
+    if (!main) return { items: [], palette: [], tone: 'mixed', total: 0 };
+    var items = [main], taken = {}; taken[SLOT[main.category]] = 1;
+    ['top', 'bottom', 'cap'].forEach(function (slot) {
+      if (taken[slot]) return;
+      var cands = pool.filter(function (p) { return SLOT[p.category] === slot && items.indexOf(p) < 0; });
+      if (!cands.length) return;
+      var sc = function (p) {
+        var harmony = items.reduce(function (a, it) { return a + pairFit(it.color, p.color); }, 0) / items.length;
+        return harmony * 1.5 + base(p);
+      };
+      cands.sort(function (a, b) { return sc(b) - sc(a); });
+      items.push(cands[0]); taken[slot] = 1;
+    });
+    var wsum = 0, dsum = 0, palette = [];
+    items.forEach(function (p) {
+      var w = SLOT_W[SLOT[p.category]] || 1;
+      if (p.color && DARKNESS[p.color] != null) { wsum += w; dsum += w * DARKNESS[p.color]; if (palette.indexOf(p.color) < 0) palette.push(p.color); }
+    });
+    var dark = wsum ? dsum / wsum : .5;
+    return {
+      items: items, palette: palette, tone: dark >= .66 ? 'dark' : (dark <= .34 ? 'light' : 'mixed'), dark: dark,
+      total: items.reduce(function (a, p) { return a + (+p.price || 0); }, 0)
+    };
+  }
+
+  // кроссовки: одна, самая подходящая пара. Цвет к одежде + тон образа + стиль;
+  // при равенстве решают: нет ли конфликта с какой-то вещью, главный ли это стиль модели, перекличка цвета, главная вещь
+  function matchShoes(q, outfit) {
+    if (!outfit.items.length || !outfit.palette.length) return [];
+    var shoes = PRODUCTS.filter(function (p) { return p.category === 'sneakers' && p.available !== false && FIT.black[p.color] != null; });
+    var main = outfit.items[0], res = [];
+    shoes.forEach(function (sh) {
+      var wsum = 0, csum = 0, minFit = 10;
+      outfit.items.forEach(function (p) {
+        if (!p.color || !FIT[p.color]) return;
+        var w = SLOT_W[SLOT[p.category]] || 1, f = FIT[p.color][sh.color];
+        wsum += w; csum += w * f; minFit = Math.min(minFit, f);
+      });
+      if (!wsum) return;
+      var color = csum / wsum, sd = DARKNESS[sh.color], tone = 0;
+      if (outfit.tone === 'dark') tone = sd === 0 ? 1.2 : (sd === 1 ? 1.5 : .6);
+      else if (outfit.tone === 'light') tone = sd === 1 ? .6 : 1.5;
+      else tone = sd === .5 ? 1 : .6;
+      var style = hasStyle(sh, q.style) ? 3 : 0;
+      var mainStyle = outfit.items.some(function (p) { return hasStyle(p, q.style) && hasStyle(p, (sh.styles || [])[0]); }) ? 0.5 : 0;
+      var total = color + tone + style + mainStyle;
+      if (color < 6.5 || total < 9.5) return;
+      var primary = (sh.styles || [])[0] === q.style ? 0.8 : 0;                                   // это главный стиль модели
+      var echo = outfit.palette.indexOf(sh.color) >= 0 && sh.color !== 'black' && sh.color !== 'white' ? 0.4 : 0; // цвет перекликается с одеждой
+      var withMain = main && main.color && FIT[main.color] ? FIT[main.color][sh.color] * 0.15 : 0;  // сочетание с главной вещью
+      // общая эстетика: сколько стилей пары совпадает со стилями вещей образа
+      var shared = outfit.items.reduce(function (a, p) { return a + (sh.styles || []).filter(function (s) { return hasStyle(p, s); }).length; }, 0);
+      var score = total + minFit * 0.25 + primary + echo + withMain + Math.min(shared, 6) * 0.2;
+      res.push({ p: sh, score: score, styleHit: !!style });
+    });
+    res.sort(function (a, b) { return b.score - a.score || (+a.p.price || 0) - (+b.p.price || 0); });
+    return res.slice(0, 1);
+  }
+
+  function shoeReasons(r, q, outfit) {
+    var sh = r.p, sd = DARKNESS[sh.color], out = [];
+    var echo = outfit.palette.indexOf(sh.color) >= 0 && sh.color !== 'black' && sh.color !== 'white';
+    if (outfit.tone === 'dark') out.push(sd === 0 ? T('r_contrast') : (sd === 1 ? T('r_tonal') : T('r_neutral')));
+    else if (outfit.tone === 'light') out.push(sd === 1 ? T('r_dark_accent') : (sd === .5 ? T('r_neutral') : T('r_light')));
+    else {
+      var minFit = Math.min.apply(null, outfit.items.filter(function (x) { return x.color && FIT[x.color]; }).map(function (x) { return FIT[x.color][sh.color]; }));
+      out.push(sd === .5 ? T('r_neutral') : (minFit >= 8 ? T('r_base') : T('r_balanced')));
+    }
+    if (echo) out[0] = T('r_echo').replace('{c}', T('c_' + sh.color));
+    if (r.styleHit) out.push(T('r_style').replace('{s}', T({ min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' }[q.style])));
+    return out;
+  }
+
+  function renderLook() {
+    if (!lookQuiz) return;
+    var q = lookQuiz, outfit = buildOutfit(q), list = $('lookList'), sum = $('lookSum'), sl = $('shoesList');
+    list.innerHTML = ''; sl.innerHTML = ''; sum.innerHTML = '';
+    $('lookEmpty').hidden = !!outfit.items.length;
+    sum.hidden = !outfit.items.length;
+    outfit.items.forEach(function (p) { list.appendChild(lookCard(p)); });
+    if (outfit.items.length) {
+      sum.innerHTML =
+        '<div class="ls-item"><span>' + esc(T('look_palette')) + '</span><div class="dots">' +
+          outfit.palette.map(function (c) { return '<i title="' + esc(T('c_' + c)) + '" style="background:' + HEX[c] + '"></i>'; }).join('') + '</div></div>' +
+        '<div class="ls-item"><span>' + esc(T('look_style')) + '</span><b>' + esc(T({ min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' }[q.style])) + ' · ' + esc(T('tone_' + outfit.tone)) + '</b></div>' +
+        '<div class="ls-item"><span>' + esc(T('look_total')) + '</span><b>' + money(outfit.total) + '</b></div>' +
+        '<button class="btn" id="addLook">' + esc(T('add_look')) + '</button>';
+      $('addLook').addEventListener('click', function () {
+        // вещи образа по очереди улетают в корзину, потом она открывается
+        var imgs = list.querySelectorAll('.lookcard img');
+        outfit.items.forEach(function (p, i) { setTimeout(function () { addReady(p, sizeFor(p, q.size), imgs[i]); }, FX.reduce ? 0 : i * 170); });
+        setTimeout(openCart, FX.reduce ? 0 : outfit.items.length * 170 + 900);
+      });
+    }
+    var shoes = matchShoes(q, outfit);
+    $('shoesBox').hidden = !outfit.items.length && !shoes.length;
+    $('shoesEmpty').hidden = !!shoes.length;
+    shoes.forEach(function (r) { sl.appendChild(shoeCard(r, q, outfit)); });
+  }
+
+  function isPlaceholder(p) { return !!p.photo && p.photo.indexOf('/sneakers/') === 0; }
+
+  function lookCard(p) {
+    var el = document.createElement('div');
+    el.className = 'lookcard';
+    var size = sizeFor(p, lookQuiz && lookQuiz.size);
+    el.innerHTML = '<span class="tag">' + esc(catName(p.category)) + '</span>' +
+      '<img src="' + esc(p.photo) + '" alt="' + esc(L(p.name)) + '" loading="lazy">' +
+      '<div class="meta"><b>' + esc(L(p.name)) + '</b>' +
+      '<div class="pr" style="margin-top:4px;font-weight:800">' + money(p.price) + '</div>' +
+      '<div class="muted" style="margin:6px 0 12px">' +
+        (p.color ? '<span class="col"><i style="background:' + (HEX[p.color] || '#888') + '"></i>' + esc(T('c_' + p.color)) + '</span> · ' : '') +
+        esc(size) + (p.leadTime ? ' · ' + esc(p.leadTime) : '') + '</div>' +
+      '<button class="mini">' + esc(T('add_cart')) + '</button></div>';
+    el.querySelector('button').addEventListener('click', function () { addReady(p, size, el.querySelector('img')); });
+    return el;
+  }
+
+  function shoeCard(r, q, outfit) {
+    var p = r.p, el = document.createElement('div');
+    el.className = 'lookcard shoecard shoe-best';
+    el.innerHTML = '<span class="tag best">' + esc(T('best_pick')) + '</span>' +
+      (isPlaceholder(p) ? '<span class="soon">' + esc(T('photo_soon')) + '</span>' : '') +
+      '<img src="' + esc(p.photo) + '" alt="' + esc(p.brand + ' ' + L(p.name)) + '" loading="lazy">' +
+      '<div class="meta"><div class="brand">' + esc(p.brand) + '</div><b>' + esc(L(p.name)) + '</b>' +
+      '<div class="pr" style="margin-top:4px;font-weight:800">' + money(p.price) + '</div>' +
+      '<ul class="why">' + shoeReasons(r, q, outfit).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+      '<button class="mini">' + esc(T('open_shop')) + '</button></div>';
+    el.querySelector('button').addEventListener('click', function () { goToProduct(p); });
+    el.querySelector('img').addEventListener('click', function () { goToProduct(p); });
+    el.querySelector('img').style.cursor = 'pointer';
+    return el;
+  }
+
+  // из рекомендации — в магазин, к карточке товара
+  function goToProduct(p) {
+    filter = p.category; brandFilter = 'all';
+    renderFilters(); renderShop();
+    document.getElementById('shop').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var card = document.querySelector('.pcard[data-pid="' + p.id + '"]');
+    if (card) card.classList.add('pulse');
+    openProduct(p);
+  }
+
+  // ---------------- магазин ----------------
+  var filter = 'all', brandFilter = 'all';
+  function renderFilters() {
+    var box = $('filters'); if (!box) return;
+    var all = [['all', T('filter_all')]].concat(SHOP_CATS.map(function (c) { return [c, T(c)]; }));
+    box.innerHTML = all.map(function (x) {
+      return '<button data-c="' + x[0] + '"' + (filter === x[0] ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>';
+    }).join('');
+    var bf = $('brandFilters');
+    if (bf) {
+      bf.hidden = filter !== 'sneakers';
+      bf.innerHTML = [['all', T('brand_all')]].concat(BRANDS.map(function (b) { return [b, b]; })).map(function (x) {
+        return '<button data-b="' + esc(x[0]) + '"' + (brandFilter === x[0] ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>';
+      }).join('');
+    }
+  }
+  $('filters').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var was = filter;
+    filter = b.dataset.c; brandFilter = 'all'; renderFilters(); renderShop();
+    if (filter === 'sneakers' && was !== 'sneakers') FX.footprints($('brandFilters'));
+  });
+  $('brandFilters').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    brandFilter = b.dataset.b; renderFilters(); renderShop();
+  });
+
+  function renderShop() {
+    var grid = $('shopGrid'); if (!grid) return;
+    var norm = function (s) { return String(s || '').trim().toLowerCase(); };
+    var list = PRODUCTS.filter(function (p) {
+      if (filter !== 'all' && p.category !== filter) return false;
+      if (filter === 'sneakers' && brandFilter !== 'all') return norm(p.brand) === norm(brandFilter);
+      return true;
+    });
+    if (!list.length) { grid.innerHTML = '<p class="sub">—</p>'; return; }
+    grid.innerHTML = '';
+    list.forEach(function (p) { grid.appendChild(productCard(p)); });
+  }
+
+  function productCard(p) {
+    var el = document.createElement('article');
+    var out = p.available === false, shoe = p.category === 'sneakers';
+    el.className = 'pcard' + (shoe ? ' shoe' : '');
+    el.dataset.pid = p.id;
+    el.innerHTML = '<div class="ph"><img loading="lazy" src="' + esc(p.photo) + '" alt="' + esc((p.brand ? p.brand + ' ' : '') + L(p.name)) + '">' +
+      '<span class="badge' + (out ? ' out' : '') + '">' + esc(out ? T('out_stock') : T('in_stock')) + '</span>' +
+      (isPlaceholder(p) ? '<span class="soon">' + esc(T('photo_soon')) + '</span>' : '') + '</div>' +
+      '<div class="info">' + (shoe && p.brand ? '<div class="brand">' + esc(p.brand) + '</div>' : '') +
+      '<div class="nm"><b>' + esc(L(p.name)) + '</b><span class="pr">' + money(p.price) + '</span></div>' +
+      '<div class="sz">' + esc(shoe ? T('shoe_size') : catName(p.category)) + ' · ' + esc((p.sizes || []).join(' ')) + '</div>' +
+      '<div class="ld">' + (p.leadTime ? esc(T('lead')) + ': ' + esc(p.leadTime) : '') + '</div></div>';
+    el.addEventListener('click', function () { openProduct(p); });
+    return el;
+  }
+
+  function openProduct(p) {
+    var out = p.available === false;
+    $('pmBody').innerHTML = '<div class="pm"><div><img src="' + esc(p.photo) + '" alt=""></div><div>' +
+      (p.brand ? '<div class="brand">' + esc(p.brand) + '</div>' : '') + '<h2 style="margin-bottom:6px">' + esc(L(p.name)) + '</h2>' +
+      '<div class="muted">' + esc(catName(p.category)) + '</div>' +
+      '<div class="pr">' + money(p.price) + '</div>' +
+      '<p class="sub">' + esc(L(p.desc, '')) + '</p>' +
+      '<h3>' + esc(p.category === 'sneakers' ? T('shoe_size') : T('sizes_l')) + '</h3><div class="row" id="pmSizes">' +
+      (p.sizes || []).map(function (s) { return '<span data-s="' + esc(s) + '">' + esc(s) + '</span>'; }).join('') + '</div>' +
+      (p.leadTime ? '<p class="muted">' + esc(T('lead')) + ': ' + esc(p.leadTime) + '</p>' : '') +
+      '<p class="muted">' + esc(out ? T('out_stock') : T('in_stock')) + (isPlaceholder(p) ? ' · ' + esc(T('photo_soon')) : '') + '</p>' +
+      '<button class="btn" id="pmAdd"' + (out ? ' disabled' : '') + '>' + esc(T('add_cart')) + '</button>' +
+      '</div></div>';
+    $('pmodal').hidden = false;
+    var chosen = (p.sizes || [])[0] || '';
+    var row = $('pmSizes');
+    if (row) {
+      row.querySelectorAll('span').forEach(function (s) {
+        if (s.dataset.s === chosen) s.style.borderColor = 'rgba(200,242,74,.7)';
+        s.addEventListener('click', function () {
+          chosen = s.dataset.s;
+          row.querySelectorAll('span').forEach(function (x) { x.style.borderColor = ''; });
+          s.style.borderColor = 'rgba(200,242,74,.7)';
+        });
+      });
+    }
+    var add = $('pmAdd');
+    if (add) add.addEventListener('click', function () { addReady(p, chosen, $('pmBody').querySelector('img')); $('pmodal').hidden = true; });
+  }
+  $('pmClose').addEventListener('click', function () { $('pmodal').hidden = true; });
+  $('pmodal').addEventListener('click', function (e) { if (e.target === $('pmodal')) $('pmodal').hidden = true; });
+
+  function renderCollection() {
+    var box = $('coll'); if (!box) return;
+    var srcs = [];
+    PRODUCTS.forEach(function (p) { if (p.photo && p.category !== 'sneakers' && srcs.indexOf(p.photo) < 0) srcs.push(p.photo); });
+    for (var i = 1; i <= 30; i++) { var s = '/collection/n' + String(i).padStart(2, '0') + '.jpg'; if (srcs.indexOf(s) < 0) srcs.push(s); }
+    box.innerHTML = srcs.map(function (s) {
+      return '<figure><img loading="lazy" src="' + esc(s) + '" alt="Norm"></figure>';
+    }).join('');
+  }
+
+  function renderSocials() {
+    var c = (DATA && DATA.settings.contacts) || {};
+    var html = '';
+    if (c.instagram) html += '<a href="https://instagram.com/' + esc(c.instagram) + '" target="_blank" rel="noopener">Instagram</a>';
+    if (c.telegram) html += '<a href="https://t.me/' + esc(c.telegram.replace(/^@/, '')) + '" target="_blank" rel="noopener">Telegram</a>';
+    if (c.phone) html += '<a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a>';
+    html += '<a href="https://www.tiktok.com/@' + esc(c.tiktok || 'norm.byazastorm') + '" target="_blank" rel="noopener">TikTok</a>';
+    if ($('socials')) $('socials').innerHTML = html;
+    if ($('footYear')) $('footYear').textContent = '© ' + new Date().getFullYear() + ' · ' + T('footer_rights');
+  }
+
+  // ---------------- корзина ----------------
+  function saveCart() { try { localStorage.setItem('cart', JSON.stringify(CART)); } catch (e) {} }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+
+  var FX = window.NormFX || { bumpCart: function () {}, flyToCart: function (a, b, d) { if (d) d(); }, boxToCart: function (a, d) { if (d) d(); }, stamp: function () {}, trash: function (a, d) { d(); }, qtyPop: function () {}, footprints: function () {}, shake: function () {}, dealLook: function () {}, trackRoad: null };
+
+  // from — картинка, из которой вещь «летит» в корзину
+  function addReady(p, size, from) {
+    size = size || (p.sizes || [])[0] || sizes()[0];
+    CART.push({
+      id: uid(), kind: 'ready', title: (p.brand ? p.brand + ' ' : '') + L(p.name), sub: catName(p.category) + ' · ' + size,
+      price: +p.price || 0, qty: 1, photo: p.photo,
+      config: { mode: 'ready', productId: p.id, productName: (p.brand ? p.brand + ' ' : '') + L(p.name), item: p.category, size: size, color: colors()[0].id, leadTime: p.leadTime || '' }
+    });
+    saveCart(); updateCartUI();
+    if (from) FX.flyToCart(from, p.photo); else flashCart();
+  }
+
+  var HANGER = '<svg viewBox="0 0 96 70" aria-hidden="true"><path d="M48 4a6 6 0 1 1 6 6c-3 0-6 2-6 6v4" fill="none" stroke="#a7a9b4" stroke-width="3" stroke-linecap="round"/>' +
+    '<path d="M48 20 8 50a4 4 0 0 0 2.4 7.2h75.2A4 4 0 0 0 88 50z" fill="none" stroke="#f2f1ee" stroke-width="3.2" stroke-linejoin="round"/></svg>';
+  var qtyHit = null; // какая позиция корзины только что изменилась (+/−)
+  function updateCartUI() {
+    var count = CART.reduce(function (a, x) { return a + x.qty; }, 0);
+    $('cartCount').textContent = count;
+    var total = CART.reduce(function (a, x) { return a + x.price * x.qty; }, 0);
+    $('cartTotal').textContent = money(total);
+    $('sumTotal').textContent = CART.length ? money(total) : '—';
+    var body = $('cartBody');
+    if (!CART.length) { body.innerHTML = '<div class="cart-empty">' + HANGER + '<p class="muted">' + esc(T('cart_empty')) + '</p></div>'; return; }
+    body.innerHTML = '';
+    CART.forEach(function (it) {
+      var el = document.createElement('div'); el.className = 'citem';
+      el.innerHTML = '<img src="' + esc(it.photo) + '" alt="">' +
+        '<div class="ci"><b>' + esc(it.title) + '</b><span>' + esc(it.sub) + '</span>' +
+        '<div class="ops"><button data-m="-1">−</button><span class="q">' + it.qty + '</span><button data-m="1">+</button>' +
+        '<button class="rm" data-rm="1">' + esc(T('remove')) + '</button></div></div>';
+      el.querySelectorAll('[data-m]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var q = Math.max(1, Math.min(20, it.qty + (+b.dataset.m)));
+          if (q === it.qty) return;
+          qtyHit = { id: it.id, dir: q > it.qty ? 1 : -1 };
+          it.qty = q; saveCart(); updateCartUI();
+        });
+      });
+      el.querySelector('[data-rm]').addEventListener('click', function () {
+        FX.trash(el, function () { CART = CART.filter(function (x) { return x !== it; }); saveCart(); updateCartUI(); });
+      });
+      body.appendChild(el);
+      if (qtyHit && qtyHit.id === it.id) FX.qtyPop(el.querySelector('.q'), qtyHit.dir);
+    });
+    qtyHit = null;
+  }
+  function flashCart() { FX.bumpCart(); }
+
+  function openCart() { $('cart').classList.add('open'); $('scrim').classList.add('on'); $('cart').setAttribute('aria-hidden', 'false'); }
+  function closeCart() { $('cart').classList.remove('open'); $('scrim').classList.remove('on'); $('cart').setAttribute('aria-hidden', 'true'); }
+  $('cartBtn').addEventListener('click', openCart);
+  $('cartClose').addEventListener('click', closeCart);
+  $('scrim').addEventListener('click', closeCart);
+  $('cartCheckout').addEventListener('click', function () {
+    if (!CART.length) return;
+    closeCart(); document.getElementById('order').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---------------- конструктор ----------------
+  var canvas = $('stage'), ctx = canvas.getContext('2d');
+  var CW = 720, CH = 900;
+  var B = {
+    item: 'tee', color: colors()[0].id, custom: '', size: '', side: 'front',
+    layers: [], sel: null, angle: 0, drag: null, zipping: false
+  };
+
+  function colorHex() {
+    if (B.color === 'custom') return B.custom || '#16213a';
+    var c = colors().find(function (x) { return x.id === B.color; });
+    return c ? c.hex : '#16213a';
+  }
+
+  // зона печати (в координатах канвы)
+  function zone() {
+    var z = {
+      tee: { x: 262, y: 268, w: 196, h: 300 },
+      polo: { x: 262, y: 335, w: 196, h: 255 }, // ниже планки с пуговицами
+      hoodie: { x: 268, y: 300, w: 184, h: 250 },
+      cap: { x: 262, y: 300, w: 196, h: 120 },
+      joggers: { x: 385, y: 370, w: 100, h: 160 } // левое бедро
+    }[B.item] || { x: 262, y: 268, w: 196, h: 300 };
+    return z;
+  }
+
+  var imgCache = {};
+  function imgFor(src) {
+    if (!imgCache[src]) {
+      var im = new Image(); im.onload = draw; im.src = src; imgCache[src] = im;
+    }
+    return imgCache[src];
+  }
+
+  function drawLayer(l) {
+    var z = zone();
+    var cx = z.x + l.x * z.w, cy = z.y + l.y * z.h;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(l.rot * Math.PI / 180);
+    if (l.type === 'text') {
+      var fs = Math.max(10, z.w * 0.3 * l.scale);
+      ctx.font = '800 ' + fs + 'px ' + (l.font || 'Manrope') + ', Manrope, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = l.color || '#f4f3ef';
+      ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+      ctx.fillText(l.text || 'Norm', 0, 0);
+      var m = ctx.measureText(l.text || 'Norm');
+      l._box = { x: -m.width / 2, y: -fs / 2, w: m.width, h: fs };
+    } else {
+      var im = imgFor(l.src);
+      var w = z.w * 0.72 * l.scale, h = w;
+      if (im.complete && im.naturalWidth) h = w * (im.naturalHeight / im.naturalWidth);
+      ctx.globalAlpha = 1;
+      if (im.complete && im.naturalWidth) {
+        // лёгкая печать: умножаем на ткань
+        ctx.drawImage(im, -w / 2, -h / 2, w, h);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(-w / 2, -h / 2, w, h);
+      }
+      l._box = { x: -w / 2, y: -h / 2, w: w, h: h };
+    }
+    ctx.restore();
+    return { cx: cx, cy: cy };
+  }
+
+  // плоские основы (запасной режим без 3D). Файлы в /base подписаны не по содержимому — сопоставлено по фото.
+  var BASE_SRC = { tee: '/base/tee.jpg', polo: '/base/joggers.jpg', hoodie: '/base/polo.jpg', cap: '/base/cap.jpg', joggers: '/base/cap.jpg' };
+
+  function drawGarment() {
+    var im = imgFor(BASE_SRC[B.item] || BASE_SRC.tee);
+    if (!im.complete || !im.naturalWidth) return;
+    var h = 760, w = h * im.naturalWidth / im.naturalHeight;
+    if (w > 600) { w = 600; h = w * im.naturalHeight / im.naturalWidth; }
+    var x = (CW - w) / 2, y = (CH - h) / 2 + 10;
+    ctx.save();
+    ctx.filter = 'grayscale(1)';
+    ctx.drawImage(im, x, y, w, h);
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = colorHex();
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  }
+
+  function draw() {
+    if (!canvas) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, CW, CH);
+    var bg = ctx.createRadialGradient(360, 380, 60, 360, 460, 620);
+    bg.addColorStop(0, 'rgba(255,255,255,.07)'); bg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, CW, CH);
+
+    // тень под вещью
+    ctx.save();
+    ctx.filter = 'blur(28px)'; ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.ellipse(360, B.item === 'cap' ? 545 : 820, 210, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    drawGarment();
+    drawPrintLayers(B.side, true);
+    if (window.Norm3D) window.Norm3D.update();
+  }
+
+  function isLightColor(hex) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return false;
+    return (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) > 150;
+  }
+
+  // слои одной стороны + рамка выделения + подсказка «пусто» (в координатах сцены 720x900)
+  function drawPrintLayers(side, showSel, onFabric) {
+    B.layers.filter(function (l) { return l.side === side; }).forEach(function (l) {
+      var pos = drawLayer(l);
+      if (l === B.sel && showSel) {
+        var b = l._box;
+        ctx.save();
+        ctx.translate(pos.cx, pos.cy); ctx.rotate(l.rot * Math.PI / 180);
+        ctx.strokeStyle = 'rgba(200,242,74,.9)'; ctx.lineWidth = 1.6; ctx.setLineDash([6, 5]);
+        ctx.strokeRect(b.x - 8, b.y - 8, b.w + 16, b.h + 16);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(200,242,74,.9)';
+        [[b.x - 8, b.y - 8], [b.x + b.w + 8, b.y - 8], [b.x - 8, b.y + b.h + 8], [b.x + b.w + 8, b.y + b.h + 8]].forEach(function (p) {
+          ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.restore();
+      }
+    });
+
+    if (showSel && !B.layers.some(function (l) { return l.side === side; })) {
+      ctx.save();
+      var z = zone();
+      // на 3D-ткани рамка контрастная к цвету вещи, на плоской сцене — как раньше
+      var ink = onFabric ? (isLightColor(colorHex()) ? '0,0,0' : '255,255,255') : '255,255,255';
+      ctx.strokeStyle = 'rgba(' + ink + ',' + (onFabric ? '.32' : '.14') + ')'; ctx.lineWidth = 1.4; ctx.setLineDash([8, 8]);
+      ctx.strokeRect(z.x, z.y, z.w, z.h);
+      ctx.setLineDash([]);
+      if (!onFabric) {
+        ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.font = '600 15px Manrope, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(T('no_layers').slice(0, 42), z.x + z.w / 2, z.y + z.h / 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  // принт стороны на прозрачном холсте (текстура для 3D-модели). scale — во сколько раз холст больше 720x900
+  function renderPrint(side, target, scale, showSel) {
+    var main = ctx;
+    ctx = target.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, target.width, target.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    drawPrintLayers(side, showSel, true);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx = main;
+  }
+
+  // координаты из события
+  function canvasPos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * CW, y: (e.clientY - r.top) / r.height * CH };
+  }
+  function hit(p) {
+    var zoneBox = zone();
+    var found = null;
+    B.layers.filter(function (l) { return l.side === B.side; }).forEach(function (l) {
+      var cx = zoneBox.x + l.x * zoneBox.w, cy = zoneBox.y + l.y * zoneBox.h;
+      var b = l._box || { x: -40, y: -20, w: 80, h: 40 };
+      var dx = p.x - cx, dy = p.y - cy;
+      var a = -l.rot * Math.PI / 180;
+      var rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
+      if (rx > b.x - 6 && rx < b.x + b.w + 6 && ry > b.y - 6 && ry < b.y + b.h + 6) found = l;
+    });
+    return found;
+  }
+
+  // захват слоя в точке p (координаты сцены). true — слой найден и тащится
+  function pickAt(p) {
+    var l = hit(p);
+    if (!l) return false;
+    B.sel = l; B.drag = { l: l, p: p, x: l.x, y: l.y };
+    renderLayerList(); draw(); syncAdjust();
+    return true;
+  }
+  function dragTo(p) {
+    if (!B.drag || !B.drag.l) return;
+    var l = B.drag.l, z = zone();
+    l.x = Math.max(-0.25, Math.min(1.25, B.drag.x + (p.x - B.drag.p.x) / z.w));
+    l.y = Math.max(-0.25, Math.min(1.25, B.drag.y + (p.y - B.drag.p.y) / z.h));
+    draw();
+  }
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!pickAt(canvasPos(e))) B.drag = { tilt: true, x0: e.clientX, angle: B.angle };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!B.drag) return;
+    if (B.drag.tilt) {
+      var d = (e.clientX - B.drag.x0) / 6;
+      B.angle = Math.max(-32, Math.min(32, B.drag.angle + d));
+      canvas.style.transform = 'rotateY(' + B.angle + 'deg)';
+      return;
+    }
+    dragTo(canvasPos(e));
+  });
+  window.addEventListener('pointerup', function () { B.drag = null; });
+
+  $('resetView').addEventListener('click', function () {
+    B.angle = 0; canvas.style.transform = 'rotateY(0deg)';
+    if (window.Norm3D) window.Norm3D.face(B.side);
+  });
+
+  function setSide(s) {
+    if (B.side === s) return;
+    B.side = s; B.sel = null; renderSides(); renderLayerList(); syncAdjust(); draw();
+  }
+
+  // API для 3D-конструктора (public/builder3d.js)
+  window.NormBuilder = {
+    W: CW, H: CH,
+    item: function () { return B.item; },
+    color: colorHex,
+    side: function () { return B.side; },
+    layerCount: function () { return B.layers.length; },
+    renderPrint: renderPrint,
+    pickAt: function (side, x, y) { if (side !== B.side) setSide(side); return pickAt({ x: x, y: y }); },
+    dragTo: function (x, y) { dragTo({ x: x, y: y }); },
+    hitAt: function (side, x, y) { return side === B.side && !!hit({ x: x, y: y }); },
+    dragging: function () { return !!(B.drag && B.drag.l); },
+    release: function () { B.drag = null; },
+    setSide: setSide,
+    redraw: function () { draw(); }
+  };
+
+  // стороны
+  function renderSides() {
+    $('sides').innerHTML = ['front', 'back'].map(function (s) {
+      return '<button data-s="' + s + '"' + (B.side === s ? ' class="on"' : '') + '>' + esc(T(s)) + '</button>';
+    }).join('');
+  }
+  $('sides').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    B.side = b.dataset.s; B.sel = null; renderSides(); renderLayerList(); syncAdjust(); draw();
+    if (window.Norm3D) window.Norm3D.face(B.side);
+  });
+
+  function renderBuilderControls() {
+    // вид одежды
+    $('chItem').innerHTML = CATS.map(function (c) {
+      return '<button data-v="' + c + '"' + (B.item === c ? ' class="on"' : '') + '>' + esc(T(c)) + '</button>';
+    }).join('');
+    // цвета
+    $('chColor').innerHTML = colors().map(function (c) {
+      return '<button data-v="' + esc(c.id) + '"' + (B.color === c.id ? ' class="on"' : '') + '><span class="sw" style="background:' + esc(c.hex) + '"></span>' + esc(L(c, c.id)) + '</button>';
+    }).join('') + '<button data-v="custom"' + (B.color === 'custom' ? ' class="on"' : '') + '><span class="sw" style="background:' + esc(B.custom || '#16213a') + '"></span>' + esc(T('custom')) + '</button>';
+    // размеры
+    $('chSize').innerHTML = sizes().map(function (s) {
+      return '<button data-v="' + esc(s) + '"' + (B.size === s ? ' class="on"' : '') + '>' + esc(s) + '</button>';
+    }).join('');
+    // шрифты
+    $('fontSel').innerHTML = FONTS.map(function (f) { return '<option value="' + f + '">' + f + '</option>'; }).join('');
+    renderSides(); renderLayerList(); updatePrice();
+  }
+
+  $('chItem').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    B.item = b.dataset.v; renderBuilderControls(); draw();
+  });
+  $('chColor').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    B.color = b.dataset.v; if (B.color === 'custom') B.custom = $('ccol').value;
+    renderBuilderControls(); draw();
+  });
+  $('ccol').addEventListener('input', function () {
+    B.custom = this.value; B.color = 'custom';
+    renderBuilderControls(); draw();
+  });
+  $('chSize').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    B.size = b.dataset.v; renderBuilderControls();
+  });
+
+  // добавление слоёв
+  document.querySelectorAll('[data-add]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var t = btn.dataset.add;
+      $('spText').hidden = t !== 'text';
+      $('spPhoto').hidden = t !== 'image';
+      $('spLink').hidden = t !== 'link';
+      if (t === 'text') { $('txtIn').value = $('txtIn').value || 'Norm'; $('txtIn').focus(); }
+    });
+  });
+
+  function addLayer(l) {
+    l.id = uid(); l.side = B.side; l.x = 0.5; l.y = 0.42; l.scale = 1; l.rot = 0;
+    B.layers.push(l); B.sel = l;
+    renderLayerList(); updatePrice(); draw();
+    FX.stamp();
+  }
+  $('applyText').addEventListener('click', function () {
+    var v = $('txtIn').value.trim() || 'Norm';
+    addLayer({ type: 'text', text: v, font: $('fontSel').value, color: $('tcolor').value });
+  });
+  $('photoIn').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    if (f.size > 6 * 1024 * 1024) { $('linkMsg').textContent = 'Файл больше 6 МБ'; return; }
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () { addLayer({ type: 'image', src: im.src }); draw(); };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(f);
+    this.value = '';
+  });
+  $('linkBtn').addEventListener('click', function () {
+    var url = $('linkIn').value.trim();
+    if (!url) return;
+    $('linkMsg').textContent = '…';
+    fetch('/api/ref-image?url=' + encodeURIComponent(url)).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.image) { $('linkMsg').textContent = ''; addLayer({ type: 'image', src: d.image, link: url, desc: $('descIn').value.trim() }); draw(); }
+      else $('linkMsg').textContent = 'Не удалось загрузить. Попробуй другую ссылку.';
+    }).catch(function () { $('linkMsg').textContent = 'Не удалось загрузить.'; });
+  });
+
+  function renderLayerList() {
+    var box = $('layerList');
+    var list = B.layers.filter(function (l) { return l.side === B.side; });
+    $('noLayers').hidden = !!list.length;
+    box.innerHTML = '';
+    list.forEach(function (l) {
+      var el = document.createElement('button');
+      el.className = 'layeritem' + (l === B.sel ? ' on' : '');
+      var th = l.type === 'image' ? '<img class="th" src="' + esc(l.src) + '" alt="">' : '<span class="th">Aa</span>';
+      var label = l.type === 'image' ? (l.desc || T('m_photo')) : (l.text || 'Norm');
+      el.innerHTML = th + '<span class="lb"><b>' + esc(label) + '</b><span>' + esc(T(l.type === 'image' ? 'm_photo' : 'm_text')) + ' · ' + (l.side === 'front' ? T('front') : T('back')) + '</span></span>';
+      el.addEventListener('click', function () { B.sel = l; renderLayerList(); syncAdjust(); draw(); });
+      box.appendChild(el);
+    });
+    if (B.sel && B.layers.indexOf(B.sel) < 0) B.sel = null;
+    syncAdjust();
+  }
+
+  function syncAdjust() {
+    var a = $('adjust');
+    if (!B.sel) { a.hidden = true; return; }
+    a.hidden = false;
+    $('sc').value = Math.round(B.sel.scale * 100);
+    $('rot').value = B.sel.rot;
+  }
+  $('sc').addEventListener('input', function () { if (B.sel) { B.sel.scale = +this.value / 100; draw(); } });
+  $('rot').addEventListener('input', function () { if (B.sel) { B.sel.rot = +this.value; draw(); } });
+  $('delLayer').addEventListener('click', function () {
+    if (!B.sel) return;
+    B.layers = B.layers.filter(function (l) { return l !== B.sel; });
+    B.sel = null; renderLayerList(); updatePrice(); draw();
+  });
+
+  function currentTotal() {
+    if (!DATA) return 0;
+    var p = prices(), t = (+p.base || 0) + (+p.print || 0);
+    if (B.layers.some(function (l) { return l.type === 'image'; })) t += +p.custom || 0;
+    return t;
+  }
+  function updatePrice() { $('price').textContent = (+prices().base) ? money(currentTotal()) : '—'; }
+
+  $('addToCart').addEventListener('click', function () {
+    if (!B.layers.length) { addToCartBrief('Добавь хотя бы один элемент'); return; }
+    var size = B.size || sizes()[0];
+    var preview = snapshot();
+    var cfg = {
+      mode: B.layers.some(function (l) { return l.type === 'image'; }) ? 'photo' : 'text',
+      item: B.item, color: B.color, customHex: B.color === 'custom' ? B.custom : '',
+      size: size, text: (B.layers.find(function (l) { return l.type === 'text'; }) || {}).text || '',
+      layers: B.layers.map(function (l) { return { side: l.side, type: l.type === 'image' ? 'image' : 'text', t: l.text || l.desc || '' }; }),
+      zip: B.zip, cuff: B.cuff
+    };
+    CART.push({
+      id: uid(), kind: 'builder', title: catName(B.item), sub: size + ' · ' + (colors().find(function (c) { return c.id === B.color; }) || { ru: 'свой' })[lang] ,
+      price: currentTotal(), qty: 1, photo: preview, config: cfg
+    });
+    saveCart(); updateCartUI();
+    // вещь складывается в коробку Norm, коробка улетает в корзину, потом корзина открывается
+    FX.boxToCart(preview, openCart);
+  });
+  function addToCartBrief(msg) {
+    var b = $('addToCart'); var old = b.textContent;
+    b.textContent = msg; b.disabled = true;
+    setTimeout(function () { b.textContent = old; b.disabled = false; }, 1600);
+  }
+
+  // снапшот: фронт + спина
+  function snapshot() {
+    // 3D-режим: снимаем модель спереди и сзади
+    if (window.Norm3D && window.Norm3D.ready) {
+      try {
+        var f = window.Norm3D.capture('front', 450, 560), bk = window.Norm3D.capture('back', 450, 560);
+        var o3 = document.createElement('canvas'); o3.width = 900; o3.height = 560;
+        var x3 = o3.getContext('2d');
+        x3.fillStyle = '#0b0c10'; x3.fillRect(0, 0, 900, 560);
+        x3.drawImage(f, 0, 0); x3.drawImage(bk, 450, 0);
+        x3.fillStyle = 'rgba(255,255,255,.25)'; x3.font = '600 12px Manrope, sans-serif';
+        x3.fillText('FRONT', 14, 20); x3.fillText('BACK', 464, 20);
+        return o3.toDataURL('image/jpeg', 0.72);
+      } catch (e) { /* упало — снимаем плоскую сцену */ }
+    }
+    var side = B.side, sel = B.sel;
+    B.sel = null;
+    var c1 = document.createElement('canvas'); c1.width = CW; c1.height = CH;
+    var c2 = document.createElement('canvas'); c2.width = CW; c2.height = CH;
+    var mainCtx = ctx;
+    // фронт
+    var old = ctx;
+    function renderTo(target, sd) {
+      var tmp = target.getContext('2d');
+      ctx = tmp;
+      B.side = sd;
+      draw();
+      ctx = mainCtx;
+    }
+    renderTo(c1, 'front'); renderTo(c2, 'back');
+    B.side = side; B.sel = sel;
+    var out = document.createElement('canvas');
+    out.width = 900; out.height = 560;
+    var o = out.getContext('2d');
+    o.fillStyle = '#0b0c10'; o.fillRect(0, 0, out.width, out.height);
+    o.drawImage(c1, 0, 0, CW, CH, 0, 0, 450, 560);
+    o.drawImage(c2, 0, 0, CW, CH, 450, 0, 450, 560);
+    o.fillStyle = 'rgba(255,255,255,.25)'; o.font = '600 12px Manrope, sans-serif';
+    o.fillText('FRONT', 14, 20); o.fillText('BACK', 464, 20);
+    return out.toDataURL('image/jpeg', 0.72);
+  }
+
+  // ---------------- оформление ----------------
+  function submitOrder(e) {
+    e.preventDefault();
+    var name = $('fName').value.trim(), phone = $('fPhone').value.trim();
+    var msg = $('formMsg');
+    if (name.length < 2) { msg.textContent = 'Укажи имя'; $('fName').focus(); FX.shake($('fName')); return; }
+    if (phone.replace(/\D/g, '').length < 7) { msg.textContent = 'Укажи телефон'; $('fPhone').focus(); FX.shake($('fPhone')); return; }
+    if (!CART.length) { msg.textContent = 'Корзина пуста — добавь вещь из магазина или конструктора'; FX.shake($('submitBtn')); return; }
+    var btn = $('submitBtn'); btn.disabled = true; msg.textContent = T('sending');
+    var label = btn.textContent; btn.textContent = T('sending'); btn.classList.add('sending'); // иголка с ниткой бежит по кнопке
+    var unsend = function () { btn.classList.remove('sending'); btn.textContent = label; };
+    var lead = CART.map(function (x) { return x.config.leadTime || ''; }).filter(Boolean)[0] || '';
+    var payload = {
+      customer: { name: name, phone: phone, city: $('fCity').value.trim(), comment: $('fComment').value.trim() },
+      lang: lang, leadTime: lead, website: $('website').value,
+      items: CART.map(function (x) { return { config: x.config, preview: x.photo, qty: x.qty }; })
+    };
+    fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        btn.disabled = false; unsend();
+        if (res.ok) {
+          $('okNum').textContent = res.d.number;
+          // сначала курьер уезжает с кнопки, потом окно «Заказ принят»
+          var showOk = function () { $('modal').hidden = false; };
+          if (window.normCourier) window.normCourier(btn, showOk); else showOk();
+          CART = []; saveCart(); updateCartUI();
+          $('form').reset(); msg.textContent = '';
+        } else { msg.textContent = res.d.error === 'invalid' ? 'Проверь имя и телефон' : 'Ошибка. Попробуй ещё раз.'; }
+      })
+      .catch(function () { btn.disabled = false; unsend(); msg.textContent = 'Нет связи с сервером.'; });
+  }
+  $('form').addEventListener('submit', submitOrder);
+  $('okClose').addEventListener('click', function () { $('modal').hidden = true; });
+
+  $('trkBtn').addEventListener('click', function () {
+    var n = $('trkNum').value.trim(), ph = $('trkPhone').value.trim();
+    fetch('/api/track?number=' + encodeURIComponent(n) + '&phone=' + encodeURIComponent(ph))
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.status) { $('trkRes').textContent = T('track_nf'); FX.shake($('trkNum')); FX.shake($('trkPhone')); return; }
+        // дорожка этапов: курьер едет до текущего статуса
+        if (FX.trackRoad) FX.trackRoad($('trkRes'), d.status);
+        else $('trkRes').textContent = T('track_res') + ': ' + T('st_' + d.status);
+      }).catch(function () { $('trkRes').textContent = T('err_net'); });
+  });
+
+  // ---------------- повтор интро по клику на глаз ----------------
+  var eyeCard = document.querySelector('.eye-card');
+  if (eyeCard) {
+    eyeCard.style.cursor = 'pointer';
+    eyeCard.title = 'Показать интро заново';
+    eyeCard.addEventListener('click', function () {
+      try { sessionStorage.removeItem('normIntro'); } catch (e) {}
+      location.reload();
+    });
+  }
+
+  // ---------------- старт ----------------
+  applyLang();
+  load();
+  document.body.classList.add('site-ready');
+  window.addEventListener('norm:intro-done', function () { draw(); });
+})();

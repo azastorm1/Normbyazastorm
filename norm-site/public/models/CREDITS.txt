@@ -1,0 +1,17 @@
+3D models used in the Norm by Azastorm garment builder.
+All models are from Sketchfab under Creative Commons Attribution 4.0 (CC BY 4.0):
+http://creativecommons.org/licenses/by/4.0/
+
+Changes made: geometry simplified, re-oriented and rescaled, parts regrouped,
+original materials replaced (garments are recolored and printed on in the browser).
+
+tee.glb     — "T Shirt" by funlab117
+              https://sketchfab.com/3d-models/t-shirt-c1a3e5eb9b5445f4b7d4be82f1127eba
+polo.glb    — "T-shirt Polo Lengan Pendek" by Ikal.Ichwan
+              https://sketchfab.com/3d-models/t-shirt-polo-lengan-pendek-74c33d16b31346f1a46a55c3ec8e8a78
+hoodie.glb  — "hoodie" by ahmadriazi
+              https://sketchfab.com/3d-models/hoodie-8cc9a8427e2b4fba88c2079cb986d0a1
+cap.glb     — "Baseball Cap" by estebancandiani
+              https://sketchfab.com/3d-models/baseball-cap-75d11d363e1c4884a714a776049ea4a0
+joggers.glb — "Sweatpants" by andrei.ilie
+              https://sketchfab.com/3d-models/sweatpants-7d9d047ebe724ec1ad99f317bbed04d4
