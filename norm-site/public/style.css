@@ -227,6 +227,12 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .filters button:hover{color:var(--ink);background:var(--glass)}
 .filters button.on{background:var(--grad);color:#0b0c10;border-color:transparent}
 .grid-shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:20px}
+/* полоса вкладок: прилипает под шапкой; фон появляется, только когда она прилипла */
+.shop-bar{position:sticky;top:var(--hdr-h,70px);z-index:50;margin:12px 0 18px;padding:10px 0;border-bottom:1px solid transparent;
+  transition:background-color .25s,border-color .25s,box-shadow .25s}
+.shop-bar.stuck{background:rgba(11,12,16,.8);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom-color:var(--line);box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.shop-bar .filters{margin:0;position:relative}
+.shop-bar .filters.sub-filters{margin:10px 0 0}
 .pcard{border-radius:var(--r);overflow:hidden;background:linear-gradient(170deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
   border:1px solid var(--line);cursor:pointer;transition:transform .25s,border-color .25s;position:relative}
 .pcard:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.2)}
@@ -490,9 +496,13 @@ footer{border-top:1px solid var(--line);padding:34px 0;background:rgba(255,255,2
   .hero{padding-top:26px}
   .grid-shop{grid-template-columns:1fr 1fr;gap:12px}
   .pcard .info{padding:12px}
-  .filters.sub-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-right:-4vw;padding-right:4vw}
-  .filters.sub-filters::-webkit-scrollbar{display:none}
-  .filters.sub-filters button{flex:0 0 auto;white-space:nowrap}
+  /* вкладки магазина на телефоне — одной строкой с прокруткой вбок, чтобы липкая полоса была низкой */
+  .shop-bar{padding:8px 0}
+  .shop-bar .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-right:-4vw;padding-right:4vw}
+  .shop-bar .filters::-webkit-scrollbar{display:none}
+  .shop-bar .filters button{flex:0 0 auto;white-space:nowrap;padding:9px 15px}
+  .shop-bar .filters.sub-filters{margin:8px -4vw 0 0}
+  .shop-bar .filters.sub-filters button{padding:7px 13px}
   .pcard .nm{flex-direction:column;gap:2px}
   .cartbtn .t{display:none}
   .lang button{padding:5px 7px}

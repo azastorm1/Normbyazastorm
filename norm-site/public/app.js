@@ -433,13 +433,34 @@
   $('filters').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var was = filter;
-    filter = b.dataset.c; brandFilter = 'all'; renderFilters(); renderShop();
+    filter = b.dataset.c; brandFilter = 'all'; renderFilters(); renderShop(); afterFilter();
     if (filter === 'sneakers' && was !== 'sneakers') FX.footprints($('brandFilters'));
   });
   $('brandFilters').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    brandFilter = b.dataset.b; renderFilters(); renderShop();
+    brandFilter = b.dataset.b; renderFilters(); renderShop(); afterFilter();
   });
+
+  // полоса вкладок прилипает под шапкой: высота шапки → CSS-переменная, класс stuck → фон под вкладками
+  var shopBar = $('shopBar'), hdr = document.querySelector('header'), hdrH = 70, stuckRaf = 0;
+  function checkStuck() { if (shopBar) shopBar.classList.toggle('stuck', shopBar.getBoundingClientRect().top <= hdrH + 1); }
+  function measureHdr() { hdrH = hdr ? hdr.offsetHeight : 0; document.documentElement.style.setProperty('--hdr-h', hdrH + 'px'); checkStuck(); }
+  window.addEventListener('scroll', function () { if (!stuckRaf) stuckRaf = requestAnimationFrame(function () { stuckRaf = 0; checkStuck(); }); }, { passive: true });
+  window.addEventListener('resize', measureHdr);
+  if (window.ResizeObserver && hdr) new ResizeObserver(measureHdr).observe(hdr);
+  measureHdr();
+  // после смены вкладки: выбранная вкладка — в поле зрения (на телефоне строка листается вбок);
+  // если полоса прилипла — возвращаем к началу товаров, чтобы не оказаться посреди пустоты
+  function afterFilter() {
+    var smooth = FX.reduce ? 'auto' : 'smooth';
+    [$('filters'), $('brandFilters')].forEach(function (row) {
+      var on = row && !row.hidden && row.querySelector('button.on');
+      if (on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: smooth });
+    });
+    if (shopBar && shopBar.classList.contains('stuck')) {
+      window.scrollTo({ top: $('shopGrid').getBoundingClientRect().top + window.scrollY - hdrH - shopBar.offsetHeight - 14, behavior: smooth });
+    }
+  }
 
   function renderShop() {
     var grid = $('shopGrid'); if (!grid) return;
