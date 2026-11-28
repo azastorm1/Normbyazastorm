@@ -54,40 +54,120 @@
   function sizes() { return (DATA && DATA.settings.sizes) || ['S', 'M', 'L', 'XL']; }
   function prices() { return (DATA && DATA.settings.prices) || { base: 0, print: 0, custom: 0 }; }
 
-  // ---------------- квиз ----------------
-  var quiz = { item: '', size: '', style: '' };
-  function quizModel() {
-    return [
-      { k: 'item', q: 'q1', opts: [['tee', 'q1a'], ['hoodie', 'q1b'], ['cap', 'q1c'], ['joggers', 'q1d']] },
-      { k: 'size', q: 'q2', opts: sizes().map(function (s) { return [s, s]; }) },
-      { k: 'style', q: 'q3', opts: [['min', 'q3a'], ['graph', 'q3b'], ['sport', 'q3c'], ['street', 'q3d']] }
-    ];
-  }
+  // ---------------- квиз: ИИ-стилист ----------------
+  // три вопроса о характере (не об одежде); ответ — вариант или свои слова.
+  // Образ собирает ИИ на сервере; если он недоступен — подбор по правилам ниже.
+  var QUIZ = [
+    { k: 'a1', q: 'aq1', opts: ['calm', 'social', 'creative', 'leader', 'rebel'] },
+    { k: 'a2', q: 'aq2', opts: ['city', 'sport', 'party', 'project', 'home'] },
+    { k: 'a3', q: 'aq3', opts: ['solid', 'energy', 'bold', 'easy', 'mystery'] }
+  ];
+  var quiz = { a1: '', a2: '', a3: '' }, quizOwn = { a1: '', a2: '', a3: '' }, quizBusy = false;
+  function quizAnswer(s) { return quiz[s.k] === 'own' ? quizOwn[s.k].trim() : (quiz[s.k] ? T(s.q + '_' + quiz[s.k]) : ''); }
+  function quizReady() { return QUIZ.every(function (s) { return quizAnswer(s).length >= 2; }); }
   function renderQuiz() {
     var box = $('quizSteps'); if (!box) return;
-    box.innerHTML = quizModel().map(function (s) {
+    var ai = !!(DATA && DATA.ai);
+    $('quizTitle').innerHTML = esc(T(ai ? 'quiz_title_ai' : 'quiz_title')) + (ai ? ' <span class="ai-pill">AI</span>' : '');
+    $('quizSub').textContent = T(ai ? 'quiz_sub_ai' : 'quiz_sub');
+    box.innerHTML = QUIZ.map(function (s) {
       return '<div class="qstep"><h4>' + esc(T(s.q)) + '</h4><div class="opts">' +
-        s.opts.map(function (o) {
-          var on = quiz[s.k] === o[0] ? ' class="on"' : '';
-          return '<button data-k="' + s.k + '" data-v="' + esc(o[0]) + '"' + on + '>' + esc(o[0] === o[1] ? o[1] : T(o[1])) + '</button>';
-        }).join('') + '</div></div>';
+        s.opts.concat(['own']).map(function (o) {
+          return '<button type="button" data-k="' + s.k + '" data-v="' + o + '"' + (quiz[s.k] === o ? ' class="on"' : '') + '>' +
+            esc(o === 'own' ? T('own') : T(s.q + '_' + o)) + '</button>';
+        }).join('') + '</div>' +
+        (quiz[s.k] === 'own' ? '<input type="text" class="qown" data-k="' + s.k + '" maxlength="120" placeholder="' + esc(T('own_ph')) + '" value="' + esc(quizOwn[s.k]) + '">' : '') +
+        '</div>';
     }).join('');
-    $('quizPick').disabled = !(quiz.item && quiz.size && quiz.style);
+    $('quizPick').disabled = quizBusy || !quizReady();
   }
   $('quizSteps').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
+    var b = e.target.closest('button'); if (!b || quizBusy) return;
     quiz[b.dataset.k] = b.dataset.v; renderQuiz();
+    var inp = b.dataset.v === 'own' && $('quizSteps').querySelector('.qown[data-k="' + b.dataset.k + '"]');
+    if (inp) inp.focus();
   });
-  var lookQuiz = null;
+  $('quizSteps').addEventListener('input', function (e) {
+    var inp = e.target.closest('.qown'); if (!inp) return;
+    quizOwn[inp.dataset.k] = inp.value;
+    $('quizPick').disabled = quizBusy || !quizReady();
+  });
+  $('quizSteps').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.closest('.qown') && quizReady()) $('quizPick').click();
+  });
+
+  // запасной подбор без ИИ: ответы → стиль → образ по цветовой логике
+  var KEY_STYLE = {
+    calm: { min: 2 }, social: { street: 2 }, creative: { graph: 2 }, leader: { min: 1, street: 1 }, rebel: { street: 1, graph: 1 },
+    city: { street: 1, min: 1 }, sport: { sport: 2 }, party: { graph: 1, street: 1 }, project: { graph: 1, min: 1 }, home: { min: 2 },
+    solid: { min: 2 }, energy: { sport: 2 }, bold: { graph: 2 }, easy: { min: 1, sport: 1 }, mystery: { min: 1, street: 1 }
+  };
+  var STYLE_WORDS = {
+    sport: /спорт|бег|зал|трен|футбол|sport|gym|run|train|yugur|mashq/i,
+    graph: /творч|рису|арт|музык|дизайн|ярк|art|music|draw|design|bright|ijod|rasm|musiqa/i,
+    street: /улиц|город|друз|тус|вечерин|street|city|friend|party|ko'cha|shahar|do'st/i,
+    min: /спок|тих|дом|книг|уют|calm|quiet|home|book|cosy|cozy|tinch|uy|kitob/i
+  };
+  var STYLE_ITEM = { min: 'tee', graph: 'tee', sport: 'joggers', street: 'hoodie' };
+  var STYLE_KEY = { min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' };
+  // голоса одного ответа за стили: { min: 2 } и т. п.
+  function answerVotes(s) {
+    var v = quiz[s.k], out = {}, add = KEY_STYLE[v] || {};
+    if (v === 'own') Object.keys(STYLE_WORDS).forEach(function (st) { if (STYLE_WORDS[st].test(quizOwn[s.k])) out[st] = 2; });
+    Object.keys(add).forEach(function (st) { out[st] = add[st]; });
+    return out;
+  }
+  function rulesStyle() {
+    var sc = { min: 0, graph: 0, sport: 0, street: 0 }, votes = QUIZ.map(answerVotes);
+    votes.forEach(function (vt) { Object.keys(vt).forEach(function (st) { sc[st] += vt[st]; }); });
+    var style = ['min', 'street', 'graph', 'sport'].reduce(function (a, b) { return sc[b] > sc[a] ? b : a; });
+    return { style: style, sc: sc, votes: votes };
+  }
+  // снимок ответов, чтобы объяснение не зависело от того, что человек нажмёт потом
+  function quizSnap() { return QUIZ.map(function (s) { return { q: s.q, key: quiz[s.k], own: quizOwn[s.k].trim() }; }); }
+  function rulesLook(rs, ans) {
+    var style = rs.style, q = { item: STYLE_ITEM[style], size: lookSize, style: style }, outfit = buildOutfit(q), m = matchShoes(q, outfit)[0];
+    return { source: 'rules', style: style, outfit: outfit, why: {}, shoe: m ? { p: m.p, r: m, q: q } : null, rs: rs, ans: ans };
+  }
+  // ответ ИИ (id вещей из каталога) → образ на странице
+  function aiLook(d, rs, ans) {
+    if (!d || !Array.isArray(d.items)) return null;
+    var byId = function (id) { return PRODUCTS.filter(function (p) { return p.id === id; })[0]; };
+    var items = [], why = {};
+    d.items.forEach(function (x) { var p = x && byId(x.id); if (p && items.indexOf(p) < 0) { items.push(p); why[p.id] = x.why || ''; } });
+    if (!items.length) return null;
+    var st = STYLE_KEY[d.style] ? d.style : rs.style, outfit = outfitMeta(items), sp = d.shoe && byId(d.shoe.id), shoe = null;
+    if (sp) shoe = { p: sp, why: d.shoe.why || '' };
+    else { var q = { style: st }, m = matchShoes(q, outfit)[0]; if (m) shoe = { p: m.p, r: m, q: q }; }
+    var reasons = (Array.isArray(d.reasons) ? d.reasons : []).map(function (r) { return String(r || ''); });
+    return { source: 'ai', title: d.title || '', portrait: d.portrait || '', style: st, outfit: outfit, why: why, shoe: shoe, reasons: reasons, ans: ans };
+  }
+
+  var LOOK = null, lookSize = 'M';
+  try { lookSize = localStorage.getItem('lookSize') || 'M'; } catch (e) {}
   $('quizPick').addEventListener('click', function () {
-    lookQuiz = { item: quiz.item, size: quiz.size, style: quiz.style };
-    renderLook();
-    var look = $('look'); look.hidden = false;
-    FX.dealLook($('lookList').children, $('shoesList').firstElementChild, $('lookSum'));
-    look.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (quizBusy || !quizReady()) return;
+    var btn = $('quizPick'), rs = rulesStyle(), ans = quizSnap();
+    var show = function (look) {
+      quizBusy = false; btn.classList.remove('sending'); btn.textContent = T('pick_look'); btn.disabled = false;
+      LOOK = look; renderLook();
+      var el = $('look'); el.hidden = false;
+      FX.dealLook($('lookList').children, $('shoesList').firstElementChild, $('lookSum'));
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (!(DATA && DATA.ai)) return show(rulesLook(rs, ans));
+    quizBusy = true; btn.disabled = true; btn.classList.add('sending'); btn.textContent = T('ai_thinking');
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 50000);
+    fetch('/api/ai/look', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({ lang: lang, answers: QUIZ.map(function (s) { return { q: T(s.q), a: quizAnswer(s) }; }) })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) { clearTimeout(timer); show((d && d.ok && aiLook(d.look, rs, ans)) || rulesLook(rs, ans)); })
+      .catch(function () { clearTimeout(timer); show(rulesLook(rs, ans)); });
   });
   $('quizAgain').addEventListener('click', function () {
-    quiz = { item: '', size: '', style: '' }; lookQuiz = null; renderQuiz(); $('look').hidden = true;
+    quiz = { a1: '', a2: '', a3: '' }; quizOwn = { a1: '', a2: '', a3: '' }; LOOK = null; renderQuiz(); $('look').hidden = true;
     document.getElementById('top').scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -134,6 +214,10 @@
       cands.sort(function (a, b) { return sc(b) - sc(a); });
       items.push(cands[0]); taken[slot] = 1;
     });
+    return outfitMeta(items);
+  }
+  // гамма, тон и сумма образа из готового списка вещей
+  function outfitMeta(items) {
     var wsum = 0, dsum = 0, palette = [];
     items.forEach(function (p) {
       var w = SLOT_W[SLOT[p.category]] || 1;
@@ -190,64 +274,129 @@
       out.push(sd === .5 ? T('r_neutral') : (minFit >= 8 ? T('r_base') : T('r_balanced')));
     }
     if (echo) out[0] = T('r_echo').replace('{c}', T('c_' + sh.color));
-    if (r.styleHit) out.push(T('r_style').replace('{s}', T({ min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' }[q.style])));
+    if (r.styleHit) out.push(T('r_style').replace('{s}', T(STYLE_KEY[q.style])));
     return out;
   }
 
+  // «Почему именно этот образ»: каждый ответ человека → как он повлиял на выбор, плюс цвета
+  function colorList(pal) {
+    var n = pal.map(function (c) { return T('c_' + c); });
+    return n.length > 1 ? n.slice(0, -1).join(', ') + ' ' + T('and_word') + ' ' + n[n.length - 1] : (n[0] || '');
+  }
+  function renderWhy() {
+    var box = $('lookWhy'), lk = LOOK, outfit = lk.outfit, rows = [];
+    var chip = function (t, cls) { return '<span class="wchip ' + cls + '" title="' + esc(t) + '">' + esc(t) + '</span>'; };
+    var label = function (a) { return a.key === 'own' ? a.own : T(a.q + '_' + a.key); };
+    var chips = function (list) { return list.map(function (a) { return chip(label(a), 'ans'); }).join(''); };
+    if (lk.source === 'ai' && lk.reasons && lk.reasons.some(Boolean)) {
+      // ИИ сам объясняет, как каждый ответ повлиял на образ
+      lk.ans.forEach(function (a, i) { if (lk.reasons[i]) rows.push([chips([a]), lk.reasons[i]]); });
+    } else if (lk.rs) {
+      // без ИИ: какие ответы определили стиль, какие тянули в другую сторону и почему перевесили
+      var rs = lk.rs, st = lk.style, stName = T(STYLE_KEY[st]), hits = [], miss = {}, neutral = [];
+      lk.ans.forEach(function (a, i) {
+        var vt = rs.votes[i], ks = Object.keys(vt);
+        if (vt[st]) hits.push(a);
+        else if (ks.length) { var top = ks.reduce(function (x, y) { return vt[y] > vt[x] ? y : x; }); (miss[top] = miss[top] || []).push(a); }
+        else neutral.push(a);
+      });
+      if (!hits.length) rows.push([chips(lk.ans), T('why_default').replace('{s}', stName)]);
+      else {
+        rows.push([chips(hits), T('why_hit').replace('{s}', stName) + ' ' + T('why_st_' + st)]);
+        // ответы за другой стиль: проиграли по голосам или была ничья (ничьи — одной строкой)
+        var tieAns = [], tieSt = [];
+        Object.keys(miss).forEach(function (ms) {
+          if (rs.sc[ms] === rs.sc[st]) { tieAns = tieAns.concat(miss[ms]); tieSt.push(T('why_q').replace('{s}', T(STYLE_KEY[ms]))); return; }
+          rows.push([chips(miss[ms]), T(miss[ms].length > 1 ? 'why_missN' : 'why_miss1').replace('{s}', T(STYLE_KEY[ms]))]);
+        });
+        if (tieAns.length) rows.push([chips(tieAns), T(tieSt.length > 1 ? 'why_tieN' : 'why_tie').replace('{s}', tieSt.join(' ' + T('and_word') + ' '))]);
+        if (neutral.length) rows.push([chips(neutral), T('why_neutral')]);
+      }
+      var main = outfit.items[0];
+      if (main) rows.push([chip(L(main.name), 'item'), T('why_main_' + st)]);
+    }
+    var pal = outfit.palette;
+    if (pal.length) {
+      var txt = T(lk.source === 'ai' ? 'why_colors_ai' : 'why_colors_rules').replace('{c}', colorList(pal)) + ' ' + T(pal.length > 1 ? 'why_tone_' + outfit.tone : 'why_mono');
+      var minFit = 10;
+      pal.forEach(function (a, i) { pal.slice(i + 1).forEach(function (b) { minFit = Math.min(minFit, pairFit(a, b)); }); });
+      if (pal.length > 1 && minFit >= 8) txt += ' ' + T('why_match');
+      rows.push(['<span class="wchip dots">' + pal.map(function (c) { return '<i style="background:' + HEX[c] + '"></i>'; }).join('') + '</span>', txt]);
+    }
+    box.hidden = !rows.length;
+    box.innerHTML = '<h3>' + esc(T('why_title')) + '</h3><ol class="why-rows">' + rows.map(function (r, i) {
+      return '<li class="wrow" style="--i:' + i + '"><div class="wchips">' + r[0] + '</div><p>' + esc(r[1]) + '</p></li>';
+    }).join('') + '</ol>';
+  }
+
   function renderLook() {
-    if (!lookQuiz) return;
-    var q = lookQuiz, outfit = buildOutfit(q), list = $('lookList'), sum = $('lookSum'), sl = $('shoesList');
+    if (!LOOK) return;
+    var outfit = LOOK.outfit, shoe = LOOK.shoe, ai = LOOK.source === 'ai', list = $('lookList'), sum = $('lookSum'), sl = $('shoesList');
     list.innerHTML = ''; sl.innerHTML = ''; sum.innerHTML = '';
+    // заголовок: у ИИ — название образа и портрет человека, без ИИ — по стилю
+    $('lookKicker').hidden = !ai;
+    $('lookTitle').textContent = ai && LOOK.title ? LOOK.title : T('fb_t_' + LOOK.style);
+    $('lookSub').textContent = ai && LOOK.portrait ? LOOK.portrait : T('fb_p_' + LOOK.style);
+    renderWhy();
     $('lookEmpty').hidden = !!outfit.items.length;
     sum.hidden = !outfit.items.length;
-    outfit.items.forEach(function (p) { list.appendChild(lookCard(p)); });
+    outfit.items.forEach(function (p) { list.appendChild(lookCard(p, LOOK.why[p.id])); });
     if (outfit.items.length) {
       sum.innerHTML =
         '<div class="ls-item"><span>' + esc(T('look_palette')) + '</span><div class="dots">' +
           outfit.palette.map(function (c) { return '<i title="' + esc(T('c_' + c)) + '" style="background:' + HEX[c] + '"></i>'; }).join('') + '</div></div>' +
-        '<div class="ls-item"><span>' + esc(T('look_style')) + '</span><b>' + esc(T({ min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' }[q.style])) + ' · ' + esc(T('tone_' + outfit.tone)) + '</b></div>' +
+        '<div class="ls-item"><span>' + esc(T('look_style')) + '</span><b>' + esc(T(STYLE_KEY[LOOK.style])) + ' · ' + esc(T('tone_' + outfit.tone)) + '</b></div>' +
         '<div class="ls-item"><span>' + esc(T('look_total')) + '</span><b>' + money(outfit.total) + '</b></div>' +
+        '<div class="ls-item"><span>' + esc(T('look_size')) + '</span><div class="ls-sizes">' +
+          sizes().map(function (s) { return '<button type="button" data-s="' + esc(s) + '"' + (s === lookSize ? ' class="on"' : '') + '>' + esc(s) + '</button>'; }).join('') + '</div></div>' +
         '<button class="btn" id="addLook">' + esc(T('add_look')) + '</button>';
+      sum.querySelector('.ls-sizes').addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        lookSize = b.dataset.s; try { localStorage.setItem('lookSize', lookSize); } catch (er) {}
+        sum.querySelectorAll('.ls-sizes button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        list.querySelectorAll('.lookcard .lsz').forEach(function (x, i) { x.textContent = sizeFor(outfit.items[i], lookSize); });
+      });
       $('addLook').addEventListener('click', function () {
         // вещи образа по очереди улетают в корзину, потом она открывается
         var imgs = list.querySelectorAll('.lookcard img');
-        outfit.items.forEach(function (p, i) { setTimeout(function () { addReady(p, sizeFor(p, q.size), imgs[i]); }, FX.reduce ? 0 : i * 170); });
+        outfit.items.forEach(function (p, i) { setTimeout(function () { addReady(p, sizeFor(p, lookSize), imgs[i]); }, FX.reduce ? 0 : i * 170); });
         setTimeout(openCart, FX.reduce ? 0 : outfit.items.length * 170 + 900);
       });
     }
-    var shoes = matchShoes(q, outfit);
-    $('shoesBox').hidden = !outfit.items.length && !shoes.length;
-    $('shoesEmpty').hidden = !!shoes.length;
-    shoes.forEach(function (r) { sl.appendChild(shoeCard(r, q, outfit)); });
+    $('shoesBox').hidden = !outfit.items.length && !shoe;
+    $('shoesEmpty').hidden = !!shoe;
+    if (shoe) sl.appendChild(shoeCard(shoe, outfit));
   }
 
   function isPlaceholder(p) { return !!p.photo && p.photo.indexOf('/sneakers/') === 0; }
 
-  function lookCard(p) {
+  function lookCard(p, why) {
     var el = document.createElement('div');
     el.className = 'lookcard';
-    var size = sizeFor(p, lookQuiz && lookQuiz.size);
     el.innerHTML = '<span class="tag">' + esc(catName(p.category)) + '</span>' +
       '<img src="' + esc(p.photo) + '" alt="' + esc(L(p.name)) + '" loading="lazy">' +
       '<div class="meta"><b>' + esc(L(p.name)) + '</b>' +
       '<div class="pr" style="margin-top:4px;font-weight:800">' + money(p.price) + '</div>' +
+      (why ? '<p class="lwhy">' + esc(why) + '</p>' : '') +
       '<div class="muted" style="margin:6px 0 12px">' +
         (p.color ? '<span class="col"><i style="background:' + (HEX[p.color] || '#888') + '"></i>' + esc(T('c_' + p.color)) + '</span> · ' : '') +
-        esc(size) + (p.leadTime ? ' · ' + esc(p.leadTime) : '') + '</div>' +
+        '<span class="lsz">' + esc(sizeFor(p, lookSize)) + '</span>' + (p.leadTime ? ' · ' + esc(p.leadTime) : '') + '</div>' +
       '<button class="mini">' + esc(T('add_cart')) + '</button></div>';
-    el.querySelector('button').addEventListener('click', function () { addReady(p, size, el.querySelector('img')); });
+    el.querySelector('button').addEventListener('click', function () { addReady(p, sizeFor(p, lookSize), el.querySelector('img')); });
     return el;
   }
 
-  function shoeCard(r, q, outfit) {
-    var p = r.p, el = document.createElement('div');
+  // shoe: { p, why } от ИИ или { p, r, q } от правил
+  function shoeCard(shoe, outfit) {
+    var p = shoe.p, el = document.createElement('div');
+    var reasons = shoe.why ? [shoe.why] : (shoe.r ? shoeReasons(shoe.r, shoe.q, outfit) : []);
     el.className = 'lookcard shoecard shoe-best';
     el.innerHTML = '<span class="tag best">' + esc(T('best_pick')) + '</span>' +
       (isPlaceholder(p) ? '<span class="soon">' + esc(T('photo_soon')) + '</span>' : '') +
       '<img src="' + esc(p.photo) + '" alt="' + esc(p.brand + ' ' + L(p.name)) + '" loading="lazy">' +
       '<div class="meta"><div class="brand">' + esc(p.brand) + '</div><b>' + esc(L(p.name)) + '</b>' +
       '<div class="pr" style="margin-top:4px;font-weight:800">' + money(p.price) + '</div>' +
-      '<ul class="why">' + shoeReasons(r, q, outfit).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+      '<ul class="why">' + reasons.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
       '<button class="mini">' + esc(T('open_shop')) + '</button></div>';
     el.querySelector('button').addEventListener('click', function () { goToProduct(p); });
     el.querySelector('img').addEventListener('click', function () { goToProduct(p); });

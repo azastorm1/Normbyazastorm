@@ -367,12 +367,24 @@ async function refImage(link) {
 }
 const refRate = new Map();
 
+const ai = require('./ai.js');
+const aiText = (v, n) => str(v, n).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 const ITEM = { tee: 'футболка', polo: 'поло финка', hoodie: 'худи', cap: 'кепка', joggers: 'джоггеры', shorts: 'шорты', sneakers: 'кроссовки' };
 // ---- API ----
 async function api(req, res, u) {
   const p = u.pathname, m = req.method;
   try {
-    if (m === 'GET' && p === '/api/public') return json(res, 200, { settings: db.settings, designs: db.designs.filter(d => d.published !== false), products: db.products });
+    if (m === 'GET' && p === '/api/public') return json(res, 200, { settings: db.settings, designs: db.designs.filter(d => d.published !== false), products: db.products, ai: ai.enabled() });
+
+    // ИИ-стилист: три ответа о характере → образ из каталога. Если ИИ недоступен, сайт подберёт образ сам.
+    if (m === 'POST' && p === '/api/ai/look') {
+      const b = await readJson(req, 8e3);
+      const lang = ['ru', 'uz', 'en'].includes(b.lang) ? b.lang : 'ru';
+      const answers = (Array.isArray(b.answers) ? b.answers : []).slice(0, 3).map(x => ({ q: aiText(x && x.q, 140), a: aiText(x && x.a, 160) }));
+      if (answers.length !== 3 || answers.some(x => !x.q || !x.a)) return json(res, 400, { error: 'invalid' });
+      return json(res, 200, await ai.look({ answers, lang, products: db.products, ip: ip(req) }));
+    }
 
     if (m === 'POST' && p === '/api/orders') {
       const k = ip(req), now = Date.now(), r = (rate.get(k) || []).filter(t => now - t < 3600e3);

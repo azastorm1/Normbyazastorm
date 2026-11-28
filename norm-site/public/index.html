@@ -67,7 +67,8 @@
     </div>
 
     <div class="quiz card" id="quizBox">
-      <h2 data-i18n="quiz_title"></h2>
+      <h2 id="quizTitle"></h2>
+      <p class="quiz-sub" id="quizSub"></p>
       <div id="quizSteps"></div>
       <div class="quiz-foot">
         <button class="btn" id="quizPick" data-i18n="pick_look" disabled></button>
@@ -77,8 +78,10 @@
 </section>
 
 <section class="pad" id="look" hidden><div class="wrap">
-  <h2 class="sec" data-i18n="look_title"></h2>
-  <p class="sub" data-i18n="look_sub"></p>
+  <p class="kicker look-kicker" id="lookKicker" data-i18n="ai_badge" hidden></p>
+  <h2 class="sec" id="lookTitle"></h2>
+  <p class="sub look-portrait" id="lookSub"></p>
+  <div class="why-box" id="lookWhy" hidden></div>
   <div class="look-sum" id="lookSum"></div>
   <div class="look" id="lookList"></div>
   <p id="lookEmpty" class="sub" data-i18n="look_empty" hidden></p>
