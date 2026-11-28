@@ -661,5 +661,5 @@ http.createServer((req, res) => {
   const f = path.join(PUB, path.normalize(p));
   if (!f.startsWith(PUB + path.sep)) { res.writeHead(403, SEC); return res.end(); }
   // 3D-модели и библиотеки большие и меняются редко (при обновлении меняем ?v= в builder3d.js) — кэшируем на неделю
-  serveFile(res, f, /^\/(models|vendor)\//.test(p) ? 'public, max-age=604800' : 'no-cache');
+  serveFile(res, f, /^\/(models|vendor|prints)\//.test(p) ? 'public, max-age=604800' : 'no-cache');
 }).listen(PORT, () => console.log('Norm by Azastorm: http://localhost:' + PORT + '  (админка: /admin)'));

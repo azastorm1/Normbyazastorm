@@ -491,6 +491,7 @@
     if (!list.length) { grid.innerHTML = '<p class="sub">—</p>'; return; }
     grid.innerHTML = '';
     list.forEach(function (p) { grid.appendChild(productCard(p)); });
+    if (window.NormShop3D) window.NormShop3D.attach(grid); // 3D-карточки (shop3d.js)
   }
 
   function productCard(p) {

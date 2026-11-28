@@ -237,6 +237,28 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
   border:1px solid var(--line);cursor:pointer;transition:transform .25s,border-color .25s;position:relative}
 .pcard:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.2)}
 .pcard .ph{position:relative;overflow:hidden;background:#15161c}
+/* 3D-карточки: вещь крутится колесом мыши или пальцем; пока модель не готова — видно фото */
+.pcard .ph canvas.g3{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .5s;touch-action:pan-y;cursor:grab;z-index:1}
+.pcard .ph canvas.g3.drag,.plate3d:active{cursor:grabbing}
+.pcard.is3d .ph{background:radial-gradient(120% 95% at 50% 30%,#fdfdfc 0%,#efeeeb 55%,#dcdad5 100%)}
+.pcard.is3d .ph canvas.g3{opacity:1}
+.pcard.is3d .ph>img{opacity:0;transition:opacity .4s}
+.pcard .ph .badge,.pcard .ph .soon{z-index:2}
+.pcard.is3d .badge.out{background:rgba(11,12,16,.72);border-color:transparent;color:#ffb4c4;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.rot3d{position:absolute;right:10px;top:10px;z-index:2;font-size:10.5px;font-weight:800;letter-spacing:.08em;padding:4px 9px;border-radius:99px;
+  background:rgba(11,12,16,.62);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:none;opacity:0;transition:opacity .3s}
+.pcard.is3d .rot3d{opacity:1}
+.pcard.spun .rot3d{opacity:0}
+.pcard.is3d:hover .ph img{animation:none}
+/* кроссовки — фото на «пластинке», на обороте бренд и модель */
+.ph.plate-host{perspective:1000px}
+.plate3d{position:relative;transform-style:preserve-3d;will-change:transform;touch-action:pan-y;cursor:grab}
+.plate3d>img{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.plate3d .pl-back{position:absolute;inset:0;transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;background:linear-gradient(160deg,#20212a,#0f1015);color:#f2f1ee}
+.pl-back span{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--acid);font-weight:800}
+.pl-back b{font-size:22px;line-height:1.1}
+.pl-back i{font-style:normal;font-size:9.5px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase;margin-top:10px}
 .pcard .ph img{aspect-ratio:4/5;object-fit:cover;width:100%;transition:transform .6s}
 .pcard:hover .ph img{transform:scale(1.04)}
 .badge{position:absolute;top:12px;left:12px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;

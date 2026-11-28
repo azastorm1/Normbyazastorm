@@ -1,4 +1,5 @@
-3D models used in the Norm by Azastorm garment builder.
+3D models used in the Norm by Azastorm garment builder and in the 3D shop cards
+(lighter copies of the same models are in models/card/).
 All models are from Sketchfab under Creative Commons Attribution 4.0 (CC BY 4.0):
 http://creativecommons.org/licenses/by/4.0/
 
@@ -15,3 +16,9 @@ cap.glb     — "Baseball Cap" by estebancandiani
               https://sketchfab.com/3d-models/baseball-cap-75d11d363e1c4884a714a776049ea4a0
 joggers.glb — "Sweatpants" by andrei.ilie
               https://sketchfab.com/3d-models/sweatpants-7d9d047ebe724ec1ad99f317bbed04d4
+card/teeov.glb  — "Oversize T-Shirt GAME READY (SUPER LOW POLY)" by chmilstudio
+              https://sketchfab.com/models/74338ce284664c66bc9ccf365602953b
+card/pants.glb  — "Simple Sweatpants Model" by earlymonke (made wider)
+              https://sketchfab.com/models/9c6f80d0d57c439084fb0dc13f268442
+card/shorts.glb — "Short pant design" by PrathamAhuja (made shorter and wider)
+              https://sketchfab.com/models/5edcb6c940dc4f858ef7eda87677c998

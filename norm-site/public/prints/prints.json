@@ -1,0 +1,154 @@
+{
+ "eagle-front": {
+  "aspect": 0.8354,
+  "color": "#0c0d11"
+ },
+ "sigwhite-front": {
+  "aspect": 1.2772,
+  "color": "#f0f0f1"
+ },
+ "sigwhite-back": {
+  "aspect": 1.2568,
+  "color": "#f1f1f1"
+ },
+ "letter-front": {
+  "aspect": 0.8967,
+  "color": "#252b46"
+ },
+ "letter-back": {
+  "aspect": 0.8885,
+  "color": "#20243e"
+ },
+ "smwhite-front": {
+  "aspect": 1.2786,
+  "color": "#efeff1"
+ },
+ "smwhite-back": {
+  "aspect": 1.255,
+  "color": "#f1f1f1"
+ },
+ "ozbtee-back": {
+  "aspect": 0.9495,
+  "color": "#191919"
+ },
+ "fromzero-front": {
+  "aspect": 1.2772,
+  "color": "#f0f0f1"
+ },
+ "fromzero-back": {
+  "aspect": 1.2552,
+  "color": "#f2f2f4"
+ },
+ "silence-back": {
+  "aspect": 0.8969,
+  "color": "#20243e"
+ },
+ "golden-back": {
+  "aspect": 0.9519,
+  "color": "#191919"
+ },
+ "twotee-front": {
+  "aspect": 1.2802,
+  "color": "#161c2d"
+ },
+ "twotee-back": {
+  "aspect": 1.288,
+  "color": "#151b29"
+ },
+ "signavy-front": {
+  "aspect": 1.2864,
+  "color": "#161c2c"
+ },
+ "signavy-back": {
+  "aspect": 1.2823,
+  "color": "#151b29"
+ },
+ "ozbshorts-front": {
+  "aspect": 0.9722,
+  "color": "#0d0f0e"
+ },
+ "normshorts-front": {
+  "aspect": 1.0469,
+  "color": "#ebe9ec"
+ },
+ "swshorts-front": {
+  "aspect": 1.1969,
+  "color": "#590b17"
+ },
+ "swshorts-back": {
+  "aspect": 1.1205,
+  "color": "#59101b"
+ },
+ "twopants-front": {
+  "aspect": 0.6146,
+  "color": "#171929"
+ },
+ "twopants-back": {
+  "aspect": 0.6274,
+  "color": "#171929"
+ },
+ "swpants-front": {
+  "aspect": 0.65,
+  "color": "#ededef"
+ },
+ "swpants-back": {
+  "aspect": 0.65,
+  "color": "#ededef"
+ },
+ "rider-front": {
+  "aspect": 0.7216,
+  "color": "#f1f1f3"
+ },
+ "rider-back": {
+  "aspect": 0.7123,
+  "color": "#eeeeee"
+ },
+ "alhoodie-back": {
+  "aspect": 0.7745,
+  "color": "#191b2c"
+ },
+ "burg-front": {
+  "aspect": 0.8718,
+  "color": "#390f14"
+ },
+ "burg-back": {
+  "aspect": 0.8269,
+  "color": "#380f14"
+ },
+ "black-front": {
+  "aspect": 0.8839,
+  "color": "#0f1018"
+ },
+ "black-back": {
+  "aspect": 0.8387,
+  "color": "#0f0f17"
+ },
+ "nfp-front": {
+  "aspect": 0.9273,
+  "color": "#939393"
+ },
+ "nfp-back": {
+  "aspect": 0.9531,
+  "color": "#909090"
+ },
+ "zipset-front": {
+  "aspect": 0.9407,
+  "color": "#adacaa"
+ },
+ "zipset-back": {
+  "aspect": 0.9851,
+  "color": "#aaa9a7"
+ },
+ "swzip-front": {
+  "aspect": 0.8138,
+  "color": "#161827"
+ },
+ "capblack-logo": {
+  "aspect": 1.2,
+  "color": "#292428"
+ },
+ "capnavy-logo": {
+  "aspect": 1.3333,
+  "color": "#101421"
+ }
+}
