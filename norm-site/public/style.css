@@ -239,7 +239,7 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .pcard .ph{position:relative;overflow:hidden;background:#15161c}
 /* 3D-карточки: вещь крутится колесом мыши или пальцем; пока модель не готова — видно фото */
 .pcard .ph canvas.g3{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .5s;touch-action:pan-y;cursor:grab;z-index:1}
-.pcard .ph canvas.g3.drag,.plate3d:active{cursor:grabbing}
+.pcard .ph canvas.g3.drag,.ph.plate-host.drag{cursor:grabbing}
 .pcard.is3d .ph{background:radial-gradient(120% 95% at 50% 30%,#fdfdfc 0%,#efeeeb 55%,#dcdad5 100%)}
 .pcard.is3d .ph canvas.g3{opacity:1}
 .pcard.is3d .ph>img{opacity:0;transition:opacity .4s}
@@ -250,11 +250,13 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .pcard.is3d .rot3d{opacity:1}
 .pcard.spun .rot3d{opacity:0}
 .pcard.is3d:hover .ph img{animation:none}
-/* кроссовки — фото на «пластинке», на обороте бренд и модель */
-.ph.plate-host{perspective:1000px}
-.plate3d{position:relative;transform-style:preserve-3d;will-change:transform;touch-action:pan-y;cursor:grab}
-.plate3d>img{-webkit-backface-visibility:hidden;backface-visibility:hidden}
-.plate3d .pl-back{position:absolute;inset:0;transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;
+/* кроссовки — фото на «пластинке», на обороте бренд и модель; жесты ловит всё фото целиком */
+.ph.plate-host{perspective:1000px;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+.plate3d{position:relative;transform-style:preserve-3d;will-change:transform}
+/* фото на «пластинке» не «шагает» и не увеличивается при наведении — его крутит сам покупатель */
+.pcard.shoe .ph.plate-host .plate3d>img{animation:none;transform:translateZ(.1px);-webkit-backface-visibility:hidden;backface-visibility:hidden;
+  pointer-events:none;-webkit-user-drag:none;-webkit-touch-callout:none}
+.plate3d .pl-back{position:absolute;inset:0;transform:rotateY(180deg) translateZ(.1px);-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:6px;padding:16px;text-align:center;background:linear-gradient(160deg,#20212a,#0f1015);color:#f2f1ee}
 .pl-back span{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--acid);font-weight:800}
 .pl-back b{font-size:22px;line-height:1.1}

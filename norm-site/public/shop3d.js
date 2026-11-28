@@ -234,8 +234,13 @@ function sizeCanvas(c) {
 }
 
 // ---------- вращение: колесо, перетаскивание, инерция ----------
+// Вещи в 3D останавливаются под любым углом. «Пластинка» кроссовок — всегда на одной из сторон (фото или оборот):
+// щелчок колеса переворачивает её целиком, а после перетаскивания она доворачивается до ближайшей стороны.
 function spin(c) {
-  const el = c.canvas || c.plate;
+  const plate = c.type === 'plate', PI = Math.PI;
+  // «пластинку» ловим по всему фото: повёрнутая ребром, она почти не занимает места, и колесо листало бы страницу
+  const el = plate ? c.host : c.canvas;
+  const spun = () => c.card.classList.add('spun');
   const step = now => {
     const dt = Math.min(0.05, (now - (c.t || now)) / 1000); c.t = now;
     if (c.dragging) { c.raf = requestAnimationFrame(step); return; }
@@ -247,13 +252,36 @@ function spin(c) {
     else { c.yaw = c.target; c.apply(); c.raf = 0; c.t = 0; }
   };
   const kick = () => { if (!c.raf) { c.t = 0; c.raf = requestAnimationFrame(step); } };
+  const face = a => Math.round(a / PI) * PI;
+  // «пластинка» после перетаскивания (g0 — угол в начале, с учётом броска пальцем): на ближайшую сторону;
+  // если её сдвинули с места на 20° и больше — на следующую, а случайный сдвиг на пару градусов — обратно
+  const settle = g0 => {
+    const f0 = face(g0), rest = Math.abs(g0 - f0) < 0.2, drag = c.target - g0;
+    const a = c.target + Math.max(-PI, Math.min(PI, c.vel * 10));
+    let fin = face(a);
+    if (rest && Math.abs(drag) < 0.1) fin = f0;
+    else if (rest && fin === f0 && Math.abs(a - g0) > 0.35) fin = f0 + Math.sign(a - g0) * PI;
+    c.target = fin; c.vel = 0;
+  };
+  let wacc = 0, wt = 0, wlock = 0, wsnap = 0;
   el.addEventListener('wheel', e => {
     e.preventDefault(); // по желанию владельца: колесо над карточкой всегда крутит вещь
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
-    c.target += (Math.abs(dx) > Math.abs(dy) ? dx : dy) * 0.0045; c.vel = 0; kick();
-    c.host.closest('.pcard').classList.add('spun');
+    const d = (Math.abs(dx) > Math.abs(dy) ? dx : dy) * 0.0045;
+    spun(); c.vel = 0;
+    if (!plate) { c.target += d; kick(); return; }
+    // кроссовки: щелчок колеса (или ~80px на тачпаде) — переворот на другую сторону, не чаще ~4 раз в секунду
+    const now = performance.now();
+    if (now - wt > 200) wacc = 0;
+    wt = now; wacc += d;
+    let f = face(c.target);
+    if (Math.abs(wacc) >= 0.35 && now >= wlock) { f += Math.sign(wacc) * PI; wacc = 0; wlock = now + 240; }
+    c.target = f + Math.max(-0.35, Math.min(0.35, wacc)) * 0.6; // до переворота — лёгкий отклик на прокрутку
+    clearTimeout(wsnap); wsnap = setTimeout(() => { wacc = 0; c.target = face(c.target); kick(); }, 220);
+    kick();
   }, { passive: false });
-  let sx = 0, sy = 0, lx = 0, lt = 0, moved = false;
+  let sx = 0, sy = 0, lx = 0, lt = 0, g0 = 0, moved = false;
+  el.addEventListener('dragstart', e => e.preventDefault()); // мышью крутим вещь, а не утаскиваем картинку
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
     sx = lx = e.clientX; sy = e.clientY; lt = performance.now(); moved = false; c.dragging = true; c.vel = 0;
@@ -262,11 +290,17 @@ function spin(c) {
   el.addEventListener('pointermove', e => {
     if (!c.dragging) return;
     const dx = e.clientX - lx, now = performance.now();
-    if (!moved && Math.abs(e.clientX - sx) > 6 && Math.abs(e.clientX - sx) > Math.abs(e.clientY - sy)) { moved = true; el.classList.add('drag'); c.host.closest('.pcard').classList.add('spun'); }
+    // вещь подхватываем там, где она сейчас, — без рывка
+    if (!moved && Math.abs(e.clientX - sx) > 6 && Math.abs(e.clientX - sx) > Math.abs(e.clientY - sy)) { moved = true; c.target = g0 = c.yaw; el.classList.add('drag'); spun(); }
     if (moved) { c.target += dx * 0.012; c.yaw = c.target; c.vel = dx * 0.012 / Math.max(1, (now - lt) / 16.7); c.apply(); }
     lx = e.clientX; lt = now;
   });
-  const up = () => { if (!c.dragging) return; c.dragging = false; el.classList.remove('drag'); if (REDUCE) c.vel = 0; kick(); };
+  const up = () => {
+    if (!c.dragging) return; c.dragging = false; el.classList.remove('drag');
+    if (REDUCE) c.vel = 0;
+    if (plate && moved) settle(g0);
+    kick();
+  };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   // после вращения клик не открывает товар
   el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
@@ -308,6 +342,7 @@ function attach(grid) {
     } else if (card.classList.contains('shoe')) {
       // кроссовки: фото на «пластинке», с обратной стороны — бренд и модель
       const img = host.querySelector('img'); if (!img) return;
+      img.draggable = false;
       const plate = document.createElement('div'); plate.className = 'plate3d';
       const back = document.createElement('div'); back.className = 'pl-back';
       const brand = card.querySelector('.brand'), name = card.querySelector('.nm b');
