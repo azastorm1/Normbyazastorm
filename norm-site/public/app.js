@@ -499,7 +499,7 @@
     el.className = 'pcard' + (shoe ? ' shoe' : '');
     el.dataset.pid = p.id;
     el.innerHTML = '<div class="ph"><img loading="lazy" src="' + esc(p.photo) + '" alt="' + esc((p.brand ? p.brand + ' ' : '') + L(p.name)) + '">' +
-      '<span class="badge' + (out ? ' out' : '') + '">' + esc(out ? T('out_stock') : T('in_stock')) + '</span>' +
+      (out ? '<span class="badge out">' + esc(T('out_stock')) + '</span>' : '') +
       (isPlaceholder(p) ? '<span class="soon">' + esc(T('photo_soon')) + '</span>' : '') + '</div>' +
       '<div class="info">' + (shoe && p.brand ? '<div class="brand">' + esc(p.brand) + '</div>' : '') +
       '<div class="nm"><b>' + esc(L(p.name)) + '</b><span class="pr">' + money(p.price) + '</span></div>' +
@@ -519,7 +519,7 @@
       '<h3>' + esc(p.category === 'sneakers' ? T('shoe_size') : T('sizes_l')) + '</h3><div class="row" id="pmSizes">' +
       (p.sizes || []).map(function (s) { return '<span data-s="' + esc(s) + '">' + esc(s) + '</span>'; }).join('') + '</div>' +
       (p.leadTime ? '<p class="muted">' + esc(T('lead')) + ': ' + esc(p.leadTime) + '</p>' : '') +
-      '<p class="muted">' + esc(out ? T('out_stock') : T('in_stock')) + (isPlaceholder(p) ? ' · ' + esc(T('photo_soon')) : '') + '</p>' +
+      (out || isPlaceholder(p) ? '<p class="muted">' + [out ? T('out_stock') : '', isPlaceholder(p) ? T('photo_soon') : ''].filter(Boolean).map(esc).join(' · ') + '</p>' : '') +
       '<button class="btn" id="pmAdd"' + (out ? ' disabled' : '') + '>' + esc(T('add_cart')) + '</button>' +
       '</div></div>';
     $('pmodal').hidden = false;
