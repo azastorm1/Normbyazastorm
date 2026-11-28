@@ -53,6 +53,16 @@
   function colors() { return (DATA && DATA.settings.colors) || [{ id: 'navy', hex: '#16213a', ru: 'Тёмно-синяя' }]; }
   function sizes() { return (DATA && DATA.settings.sizes) || ['S', 'M', 'L', 'XL']; }
   function prices() { return (DATA && DATA.settings.prices) || { base: 0, print: 0, custom: 0 }; }
+  // скидка за комплекты (как на сервере): cats — типы вещей по штуке; выгодные пары подбираются первыми
+  function bundleOff(cats) {
+    var s = (DATA && DATA.settings) || {}, items = (s.prices && s.prices.items) || {}, left = {}, off = 0;
+    cats.forEach(function (c) { left[c] = (left[c] || 0) + 1; });
+    (s.bundles || []).map(function (x) { return { a: x.a, b: x.b, off: Math.max(0, (+items[x.a] || 0) + (+items[x.b] || 0) - (+x.price || 0)) }; })
+      .filter(function (x) { return x.off > 0 && x.a !== x.b; })
+      .sort(function (x, y) { return y.off - x.off; })
+      .forEach(function (x) { while (left[x.a] > 0 && left[x.b] > 0) { left[x.a]--; left[x.b]--; off += x.off; } });
+    return off;
+  }
 
   // ---------------- квиз: ИИ-стилист ----------------
   // три вопроса о характере (не об одежде); ответ — вариант или свои слова.
@@ -329,6 +339,14 @@
     }).join('') + '</ol>';
   }
 
+  // сумма образа: если вещи складываются в комплект — цена со скидкой и зачёркнутая полная
+  function lookTotal(outfit) {
+    var off = bundleOff(outfit.items.filter(function (p) { return +p.price > 0; }).map(function (p) { return p.category; }));
+    return '<div class="ls-item"><span>' + esc(T('look_total')) + '</span><b>' + money(outfit.total - off) +
+      (off ? ' <s class="ls-old">' + money(outfit.total) + '</s>' : '') + '</b>' +
+      (off ? '<em class="ls-off">' + esc(T('bundle_off')) + ' −' + money(off) + '</em>' : '') + '</div>';
+  }
+
   function renderLook() {
     if (!LOOK) return;
     var outfit = LOOK.outfit, shoe = LOOK.shoe, ai = LOOK.source === 'ai', list = $('lookList'), sum = $('lookSum'), sl = $('shoesList');
@@ -346,7 +364,7 @@
         '<div class="ls-item"><span>' + esc(T('look_palette')) + '</span><div class="dots">' +
           outfit.palette.map(function (c) { return '<i title="' + esc(T('c_' + c)) + '" style="background:' + HEX[c] + '"></i>'; }).join('') + '</div></div>' +
         '<div class="ls-item"><span>' + esc(T('look_style')) + '</span><b>' + esc(T(STYLE_KEY[LOOK.style])) + ' · ' + esc(T('tone_' + outfit.tone)) + '</b></div>' +
-        '<div class="ls-item"><span>' + esc(T('look_total')) + '</span><b>' + money(outfit.total) + '</b></div>' +
+        lookTotal(outfit) +
         '<div class="ls-item"><span>' + esc(T('look_size')) + '</span><div class="ls-sizes">' +
           sizes().map(function (s) { return '<button type="button" data-s="' + esc(s) + '"' + (s === lookSize ? ' class="on"' : '') + '>' + esc(s) + '</button>'; }).join('') + '</div></div>' +
         '<button class="btn" id="addLook">' + esc(T('add_look')) + '</button>';
@@ -568,9 +586,13 @@
   function updateCartUI() {
     var count = CART.reduce(function (a, x) { return a + x.qty; }, 0);
     $('cartCount').textContent = count;
-    var total = CART.reduce(function (a, x) { return a + x.price * x.qty; }, 0);
+    var cats = [];
+    CART.forEach(function (x) { if (!(x.price > 0)) return; for (var i = 0; i < x.qty; i++) cats.push(x.config && x.config.item); });
+    var off = bundleOff(cats), total = Math.max(0, CART.reduce(function (a, x) { return a + x.price * x.qty; }, 0) - off);
     $('cartTotal').textContent = money(total);
     $('sumTotal').textContent = CART.length ? money(total) : '—';
+    // строка «Скидка за комплект» в корзине и в оформлении
+    ['cartDisc', 'sumDisc'].forEach(function (id) { var e = $(id); if (!e) return; e.hidden = !off; e.lastElementChild.textContent = off ? '−' + money(off) : ''; });
     var body = $('cartBody');
     if (!CART.length) { body.innerHTML = '<div class="cart-empty">' + HANGER + '<p class="muted">' + esc(T('cart_empty')) + '</p></div>'; return; }
     body.innerHTML = '';
@@ -967,11 +989,13 @@
 
   function currentTotal() {
     if (!DATA) return 0;
-    var p = prices(), t = (+p.base || 0) + (+p.print || 0);
+    var p = prices(), t = baseFor(B.item) + (+p.print || 0);
     if (B.layers.some(function (l) { return l.type === 'image'; })) t += +p.custom || 0;
     return t;
   }
-  function updatePrice() { $('price').textContent = (+prices().base) ? money(currentTotal()) : '—'; }
+  // основа вещи в конструкторе: цена по прайсу для этого типа, иначе общая базовая
+  function baseFor(item) { var p = prices(); return +((p.items || {})[item]) || +p.base || 0; }
+  function updatePrice() { $('price').textContent = baseFor(B.item) ? money(currentTotal()) : '—'; }
 
   $('addToCart').addEventListener('click', function () {
     if (!B.layers.length) { addToCartBrief('Добавь хотя бы один элемент'); return; }

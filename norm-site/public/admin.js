@@ -85,7 +85,9 @@
         '<div class="orow"><label>Срок изготовления<input class="lead" maxlength="120" value="' + esc(o.leadTime || '') + '" placeholder="например 3–5 дней"></label>' +
         '<label>Готово к <input type="date" class="dead" value="' + esc(o.deadline || '') + '"></label>' +
         '<label class="wide">Заметка<textarea class="note" rows="2" maxlength="2000">' + esc(o.note || '') + '</textarea></label></div>' +
-        '<div class="ofoot"><b>' + (o.price || 0) + ' сум</b><button class="mini save">Сохранить</button><button class="mini danger del">Удалить</button></div>';
+        '<div class="ofoot"><b>' + (o.price || 0) + ' сум</b>' +
+        (o.discount ? '<span class="muted">скидка за комплект −' + o.discount + ' сум</span>' : '') +
+        '<button class="mini save">Сохранить</button><button class="mini danger del">Удалить</button></div>';
 
       el.querySelector('[data-st]').addEventListener('change', function () {
         api('/api/admin/orders/' + o.id, { method: 'PATCH', body: JSON.stringify({ status: this.value }) }).then(function () { o.status = this.value; });

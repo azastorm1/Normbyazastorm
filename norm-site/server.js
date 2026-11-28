@@ -139,6 +139,33 @@ if (db.catalogFixV !== 1) {
   });
   db.catalogFixV = 1; migrated = true;
 }
+// ---- прайс-лист бренда (ноябрь 2026, «не окончательные цены») ----
+// цена за вещь по типу: готовые вещи коллекции и основа в конструкторе. 0 = «по запросу» (худи в прайсе нет).
+const PRICE_LIST = { tee: 250000, polo: 300000, cap: 150000, shorts: 350000, joggers: 450000, hoodie: 0 };
+// комплекты: цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта
+const BUNDLES = [
+  { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 600000 }, { a: 'tee', b: 'cap', price: 350000 },
+  { a: 'tee', b: 'polo', price: 500000 }, { a: 'polo', b: 'shorts', price: 600000 }, { a: 'polo', b: 'joggers', price: 650000 },
+  { a: 'polo', b: 'cap', price: 400000 }, { a: 'shorts', b: 'joggers', price: 700000 }, { a: 'shorts', b: 'cap', price: 450000 },
+  { a: 'joggers', b: 'cap', price: 550000 }
+];
+// один раз: цены из прайса всем вещам коллекции и в настройки (на Render база новая после каждого обновления — применяется каждый раз)
+if (db.pricesV !== 1) {
+  db.settings.prices = Object.assign({ base: 0, print: 0, emb: 0, custom: 0 }, db.settings.prices, { items: Object.assign({}, PRICE_LIST) });
+  db.settings.bundles = BUNDLES.map(x => Object.assign({}, x));
+  db.products.forEach(p => { if (p.category !== 'sneakers' && PRICE_LIST[p.category] > 0) p.price = PRICE_LIST[p.category]; });
+  db.pricesV = 1; migrated = true;
+}
+// скидка за комплекты в заказе: units — список типов вещей (по штуке); выгодные пары подбираются первыми
+function bundleDiscount(units, s) {
+  const items = (s.prices && s.prices.items) || {}, left = {}, pairs = [];
+  units.forEach(c => { left[c] = (left[c] || 0) + 1; });
+  const list = (s.bundles || []).map(x => ({ a: x.a, b: x.b, off: Math.max(0, (+items[x.a] || 0) + (+items[x.b] || 0) - (+x.price || 0)) }))
+    .filter(x => x.off > 0 && x.a !== x.b).sort((x, y) => y.off - x.off);
+  list.forEach(x => { while (left[x.a] > 0 && left[x.b] > 0) { left[x.a]--; left[x.b]--; pairs.push(x); } });
+  return { off: pairs.reduce((t, x) => t + x.off, 0), pairs: pairs.map(x => x.a + '+' + x.b) };
+}
+
 // кроссовки: один раз заполняем каталог демо-моделями (потом всё правится в админке).
 // SNEAKER_SEED_V — версия набора; при её смене старые демо-модели (id s01…) заменяются новыми.
 const SNEAKER_SEED_V = 2;
@@ -308,7 +335,9 @@ function socialLogin(res, prov, sub, email, name) {
 const rate = new Map();
 function priceOf(c, s, designs) {
   if (c.mode === 'ready') { const pr = db.products.find(x => x.id === c.productId); return pr ? +pr.price || 0 : 0; }
-  const p = s.prices; let t = (+p.base || 0) + ((c.kind === 'emb' ? +p.emb : +p.print) || 0);
+  // основа в конструкторе — цена этой вещи по прайсу, если она задана, иначе общая базовая
+  const p = s.prices, own = +((p.items || {})[c.item]) || 0;
+  let t = (own || +p.base || 0) + ((c.kind === 'emb' ? +p.emb : +p.print) || 0);
   if (c.mode === 'photo' || c.mode === 'ref') t += +p.custom || 0;
   if (c.mode === 'design') { const d = designs.find(x => x.id === c.designId); if (d) t += +d.extra || 0; }
   return t;
@@ -406,7 +435,15 @@ async function api(req, res, u) {
       if (!items.length) return json(res, 400, { error: 'empty' });
       r.push(now); rate.set(k, r);
       db.counter++;
-      const total = items.reduce((a, x) => a + x.price * x.qty, 0);
+      // скидка за комплекты: каждая вещь с ценой — по типу (у готовых — по товару в каталоге)
+      const units = [];
+      items.forEach(x => {
+        if (!(x.price > 0)) return;
+        const pr = x.config.mode === 'ready' && db.products.find(q => q.id === x.config.productId);
+        for (let i = 0; i < x.qty; i++) units.push(pr ? pr.category : x.config.item);
+      });
+      const bundle = bundleDiscount(units, db.settings);
+      const total = Math.max(0, items.reduce((a, x) => a + x.price * x.qty, 0) - bundle.off);
       const first = items[0];
       const o = {
         id: crypto.randomBytes(8).toString('hex'), number: 'N-' + (1000 + db.counter), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -416,6 +453,7 @@ async function api(req, res, u) {
         items,
         config: first.config, price: total, preview: first.preview, photo: first.photo, refImg: first.refImg, rights: true
       };
+      if (bundle.off) { o.discount = bundle.off; o.bundles = bundle.pairs; }
       const acc = currentUser(req); if (acc) o.userId = acc.id; // заказ виден в «Мои заказы»
       db.orders.unshift(o); save();
       return json(res, 200, { number: o.number });
@@ -532,6 +570,8 @@ async function api(req, res, u) {
     if (m === 'PUT' && p === '/api/admin/settings') {
       const b = await readJson(req, 1e6), s = db.settings, o = {};
       const bp = b.prices || {}; o.prices = {}; for (const k of ['base', 'print', 'emb', 'custom']) o.prices[k] = num(bp[k], 0, 1e9, 0);
+      // цены по прайсу и комплекты в админке не редактируются — сохраняем как есть
+      o.prices.items = Object.assign({}, PRICE_LIST, s.prices && s.prices.items); o.bundles = s.bundles || BUNDLES;
       o.colors = (Array.isArray(b.colors) ? b.colors : []).slice(0, 12).filter(c => /^[a-z0-9_-]{1,20}$/.test(c.id) && /^#[0-9a-f]{6}$/i.test(c.hex)).map(c => ({ id: c.id, hex: c.hex, ru: str(c.ru, 40) || c.id, uz: str(c.uz, 40), en: str(c.en, 40) }));
       if (!o.colors.length) return json(res, 400, { error: 'colors' });
       o.sizes = (Array.isArray(b.sizes) ? b.sizes : []).map(x => str(x, 8).trim()).filter(Boolean).slice(0, 12); if (!o.sizes.length) return json(res, 400, { error: 'sizes' });

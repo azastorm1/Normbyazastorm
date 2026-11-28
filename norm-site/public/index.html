@@ -195,6 +195,7 @@
       <label><span data-i18n="city"></span><input type="text" id="fCity" maxlength="120"></label>
       <label><span data-i18n="comment"></span><textarea id="fComment" rows="3" maxlength="600"></textarea></label>
       <input type="text" id="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="trap">
+      <div class="sum disc" id="sumDisc" hidden><span data-i18n="bundle_off"></span><span></span></div>
       <div class="sum"><b data-i18n="total"></b><span id="sumTotal">—</span></div>
       <button class="btn" id="submitBtn" data-i18n="send"></button>
       <p class="note" id="formMsg" role="status"></p>
@@ -224,6 +225,7 @@
   <div class="cart-head"><h3 data-i18n="cart_title"></h3><button id="cartClose" class="x">✕</button></div>
   <div class="cart-body" id="cartBody"></div>
   <div class="cart-foot">
+    <div class="sum disc" id="cartDisc" hidden><span data-i18n="bundle_off"></span><span></span></div>
     <div class="sum"><b data-i18n="total"></b><span id="cartTotal">—</span></div>
     <button class="btn" id="cartCheckout" data-i18n="checkout"></button>
   </div>

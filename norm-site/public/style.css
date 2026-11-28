@@ -314,6 +314,12 @@ input[type=color]{border:1px solid var(--line);background:transparent;border-rad
 .trap{position:absolute;left:-9999px}
 .sum{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line);margin:6px 0 16px;font-weight:700}
 .sum b{color:var(--dim);font-size:12.5px;text-transform:uppercase;letter-spacing:.12em}
+/* скидка за комплект: строка над итогом в корзине и в оформлении, пометка в сумме образа */
+.sum[hidden]{display:none}
+.sum.disc{color:var(--acid);font-size:14px;padding:10px 0 0;margin:6px 0 -6px}
+.sum.disc+.sum{border-top:0}
+.ls-old{color:var(--dim);font-weight:600;font-size:13px;margin-left:4px}
+.ls-off{font-style:normal;font-size:11.5px;font-weight:800;color:var(--acid);margin-top:2px}
 
 /* ---------- footer ---------- */
 footer{border-top:1px solid var(--line);padding:34px 0;background:rgba(255,255,255,.015);position:relative;z-index:1}
@@ -341,6 +347,7 @@ footer{border-top:1px solid var(--line);padding:34px 0;background:rgba(255,255,2
 .citem .ops{display:flex;align-items:center;gap:6px;margin-top:8px}
 .citem .ops button{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;color:var(--ink);font-weight:800}
 .citem .rm{color:#ff9db3;font-size:11.5px;background:none;border:0;cursor:pointer;margin-left:auto;font-weight:700}
+.citem .ops .rm{width:auto;border:0;padding:0 2px;white-space:nowrap;color:#ff9db3}
 .cart-foot{padding:16px 20px 22px;border-top:1px solid var(--line)}
 .scrim{position:fixed;inset:0;background:rgba(4,5,8,.66);backdrop-filter:blur(3px);z-index:80;opacity:0;pointer-events:none;transition:opacity .3s}
 .scrim.on{opacity:1;pointer-events:auto}
