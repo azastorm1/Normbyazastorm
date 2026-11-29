@@ -209,11 +209,24 @@ seed.forEach((x, i) => {
 // Часть товаров — одна и та же вещь, снятая спереди и сзади: у них вторая сторона — фото соседнего товара.
 const SIDE = s => '/collection/sides/' + s + '.jpg', COLL = n => '/collection/n' + n + '.jpg';
 // одна вещь, выставленная двумя товарами (перед и спина) — по просьбе владельца оставляем один товар:
-// ключ — лишний товар, значение — товар, у которого его фото становится второй стороной
-const MERGED = { p10: 'p01' }; // Golden Youth Tee — это спина Eagle Tee
-if (db.mergeV !== 1) {
-  db.products = db.products.filter(p => !(MERGED[p.id] && /^\/collection\/n\d{2}\.jpg$/.test(p.photo || '')));
-  db.mergeV = 1; migrated = true;
+// ключ — лишний товар, значение — товар, у которого его фото становится второй стороной.
+// Golden Youth Tee — это спина Eagle Tee; 29.11.2026 владелец попросил убрать и остальные «раздвоившиеся» пары.
+const MERGED = {
+  p10: 'p01',
+  p02: 'p08', // Signature Tee White → Another Life Tee
+  p04: 'p11', // Norm Logo Tee → Social Media Tee White
+  p16: 'p19', // Signature Tee Navy → Social Media Tee Navy
+  p18: 'p15', // Norm Shorts Burgundy → Swallow Shorts
+  p22: 'p23', // Rider Polo → Horse Polo
+  p24: 'p30', // Another Life Hoodie → Swallow Zip Hoodie
+  p28: 'p27'  // Script Hoodie Grey → Not From Paris Hoodie
+};
+if (db.mergeV !== 2) {
+  const gone = db.products.filter(p => MERGED[p.id] && /^\/collection\/n\d{2}\.jpg$/.test(p.photo || ''));
+  // вещь была в наличии, если в наличии был хоть один из двух товаров
+  gone.forEach(p => { const keep = db.products.find(q => q.id === MERGED[p.id]); if (keep && p.available !== false) keep.available = true; });
+  db.products = db.products.filter(p => !gone.includes(p));
+  db.mergeV = 2; migrated = true;
 }
 const SIDES = {
   '01': { b: COLL('10') }, '09': { b: COLL('03') }, // владелец: у Silence Within спереди тот же принт, что у Letter Tee
