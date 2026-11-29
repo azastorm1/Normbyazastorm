@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Проверка вибрации — Norm</title>
+<style>
+  body{margin:0;min-height:100vh;background:#0b0c10;color:#f2f1ee;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+  main{width:min(460px,100%);padding:28px 20px 40px}
+  h1{font-size:24px;margin:0 0 6px}
+  p{color:#a9abb5;margin:0 0 18px}
+  .info{background:#15161c;border:1px solid #262833;border-radius:16px;padding:14px 16px;margin-bottom:18px;font-size:14px}
+  .info div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}
+  .info b{color:#f2f1ee;text-align:right}
+  .yes{color:#c8f24a}.no{color:#ff8aa5}
+  button,.tap{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:18px;border-radius:16px;border:0;font:700 17px/1 inherit;
+    background:#f2f1ee;color:#0b0c10;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+  button:active,.tap:active{transform:scale(.98)}
+  .tap{background:#c8a96a}
+  .tap input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+  #res{min-height:22px;font-size:14px;color:#a9abb5;margin:6px 0 20px}
+  a{color:#c8f24a}
+</style>
+</head>
+<body>
+<main>
+  <h1>Проверка вибрации</h1>
+  <p>Нажмите кнопки ниже и скажите, почувствовали ли вибрацию. Звук и беззвучный режим не важны.</p>
+  <div class="info" id="info"></div>
+  <button type="button" data-v="60">Короткая (60 мс)</button>
+  <button type="button" data-v="400">Длинная (0,4 с)</button>
+  <button type="button" data-v="70,90,120">«Сердцебиение»</button>
+  <label class="tap" id="iosTap" hidden><input type="checkbox" switch>Тап для iPhone (iOS 18+)</label>
+  <div id="res"></div>
+  <a href="/">← На сайт</a>
+</main>
+<script src="/vibro.js"></script>
+</body>
+</html>

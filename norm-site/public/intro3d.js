@@ -458,11 +458,12 @@ export function run(o) {
 
   // ================= управление: колесо, пальцы, клавиши =================
   let target = 0, prog = 0, locked = false, outro = 0, finished = false;
+  // длительности в мс: короче ~40 мс многие телефоны просто не ощущают
   const HAPTICS = [
-    { p: 0.09, v: [22], t: 1 },             // зрачок раскрывается
-    { p: 0.27, v: [35, 45, 55], t: 2 },     // падение в космос
-    { p: 0.885, v: [90], t: 1 },            // вспышка звезды
-    { p: 0.965, v: [30, 70, 45], t: 2 }     // звезда собирается в NORM
+    { p: 0.09, v: [70], t: 1 },             // зрачок раскрывается
+    { p: 0.27, v: [90, 60, 150], t: 2 },    // падение в космос
+    { p: 0.885, v: [260], t: 1 },           // вспышка звезды
+    { p: 0.965, v: [110, 90, 170], t: 2 }   // звезда собирается в NORM
   ];
   const add = d => { if (locked || failed) return; target = clamp(target + d); };
   const onWheel = e => {
@@ -489,10 +490,11 @@ export function run(o) {
     if (canVib) { if (touched) try { navigator.vibrate(pattern); } catch (e) {} }
     else if (iosTap) tapQ = Math.min(3, tapQ + (taps || 1));
   };
-  const iosFlush = () => { if (iosTap && tapQ > 0) { tapQ--; try { iosTap.click(); } catch (e) {} } };
+  // iPhone: «тап» возможен только в момент касания — отдаём накопленные толчки, а на отпускание пальцев — всегда
+  const iosFlush = always => { if (iosTap && (tapQ > 0 || always)) { tapQ = Math.max(0, tapQ - 1); try { iosTap.click(); } catch (e) {} } };
   const firstTouch = () => {
     if (touched) return; touched = true;
-    if (canVib) try { navigator.vibrate([18, 70, 30]); } catch (e) {} // «сердцебиение»: глаз почувствовал касание
+    if (canVib) try { navigator.vibrate([70, 90, 120]); } catch (e) {} // «сердцебиение»: глаз почувствовал касание
     else if (iosTap) try { iosTap.click(); } catch (e) {}
   };
 
@@ -512,7 +514,7 @@ export function run(o) {
     }
   };
   const onTouchEnd = e => {
-    if (!touched) firstTouch(); else iosFlush();
+    if (!touched) firstTouch(); else iosFlush(e.touches.length === 0);
     if (e.touches.length >= 2) pinch = dist(e.touches);
     else if (e.touches.length === 1) { pinch = 0; lastY = e.touches[0].clientY; }
     else { pinch = 0; lastY = null; }
@@ -607,7 +609,7 @@ export function run(o) {
     fwd.subVectors(look, camPos).normalize(); poi.set(0, 0, 0); let wsum = 0;
     for (const pl of pois) {
       tmp.subVectors(pl.pos, camPos); const d = tmp.length(), ahead = tmp.dot(fwd) / d;
-      if (!pl.felt && prog > P_FLY0 && d < Math.max(pl.r * 8, 150)) { pl.felt = true; buzz([14], 1); } // лёгкий толчок, когда пролетаешь планету
+      if (!pl.felt && prog > P_FLY0 && d < Math.max(pl.r * 8, 150)) { pl.felt = true; buzz([45], 1); } // толчок, когда пролетаешь планету
       const w = sstep(Math.max(pl.r * 14, 280), pl.r * 3.5, d) * sstep(0.15, 0.55, ahead) * (pl.k || 0.5);
       if (w > 0.001) { poi.addScaledVector(pl.pos, w); wsum += w; }
     }
