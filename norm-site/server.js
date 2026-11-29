@@ -139,22 +139,27 @@ if (db.catalogFixV !== 1) {
   });
   db.catalogFixV = 1; migrated = true;
 }
-// ---- прайс-лист бренда (ноябрь 2026, «не окончательные цены») ----
-// цена за вещь по типу: готовые вещи коллекции и основа в конструкторе. 0 = «по запросу» (худи в прайсе нет).
-const PRICE_LIST = { tee: 250000, polo: 300000, cap: 150000, shorts: 350000, joggers: 450000, hoodie: 0 };
-// комплекты: цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта
+// ---- прайс-лист бренда (ноябрь 2026, «не окончательные цены»; 29.11.2026: худи 300 000, зипка 350 000, поло 250 000) ----
+// цена за вещь по типу: готовые вещи коллекции и основа в конструкторе. 0 = «по запросу».
+const PRICE_LIST = { tee: 250000, polo: 250000, cap: 150000, shorts: 350000, joggers: 450000, hoodie: 300000 };
+// зип-худи (на молнии) — отдельная цена; в магазине они во вкладке «Худи», узнаём по слову Zip в названии
+const ZIP_PRICE = 350000;
+const isZip = p => p.category === 'hoodie' && /\bzip\b/i.test((p.name && (p.name.en || p.name.ru)) || '');
+const listPrice = p => isZip(p) ? ZIP_PRICE : (PRICE_LIST[p.category] || 0);
+// комплекты: цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта.
+// Поло подешевело на 50 000 — комплекты с поло тоже на 50 000, чтобы скидка за комплект осталась прежней.
 const BUNDLES = [
   { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 600000 }, { a: 'tee', b: 'cap', price: 350000 },
-  { a: 'tee', b: 'polo', price: 500000 }, { a: 'polo', b: 'shorts', price: 600000 }, { a: 'polo', b: 'joggers', price: 650000 },
-  { a: 'polo', b: 'cap', price: 400000 }, { a: 'shorts', b: 'joggers', price: 700000 }, { a: 'shorts', b: 'cap', price: 450000 },
+  { a: 'tee', b: 'polo', price: 450000 }, { a: 'polo', b: 'shorts', price: 550000 }, { a: 'polo', b: 'joggers', price: 600000 },
+  { a: 'polo', b: 'cap', price: 350000 }, { a: 'shorts', b: 'joggers', price: 700000 }, { a: 'shorts', b: 'cap', price: 450000 },
   { a: 'joggers', b: 'cap', price: 550000 }
 ];
 // один раз: цены из прайса всем вещам коллекции и в настройки (на Render база новая после каждого обновления — применяется каждый раз)
-if (db.pricesV !== 1) {
+if (db.pricesV !== 2) {
   db.settings.prices = Object.assign({ base: 0, print: 0, emb: 0, custom: 0 }, db.settings.prices, { items: Object.assign({}, PRICE_LIST) });
   db.settings.bundles = BUNDLES.map(x => Object.assign({}, x));
-  db.products.forEach(p => { if (p.category !== 'sneakers' && PRICE_LIST[p.category] > 0) p.price = PRICE_LIST[p.category]; });
-  db.pricesV = 1; migrated = true;
+  db.products.forEach(p => { if (p.category !== 'sneakers' && listPrice(p) > 0) p.price = listPrice(p); });
+  db.pricesV = 2; migrated = true;
 }
 // скидка за комплекты в заказе: units — список типов вещей (по штуке); выгодные пары подбираются первыми
 function bundleDiscount(units, s) {
@@ -247,6 +252,27 @@ if (db.splitV !== 1) {
     }));
   }
   db.splitV = 1; migrated = true;
+}
+// новое худи (29.11.2026): спина — красная надпись NORM, стекающая вместе с узором ковра; перед — подпись Norm by azastorm.
+// Ставим сразу после остальных худи, чтобы в «Всё» оно было рядом с ними.
+if (db.dripV !== 1) {
+  if (!db.products.some(p => p.id === 'p32')) {
+    const nm = 'Norm Drip Hoodie', h = { id: 'p32', name: { ru: nm, uz: nm, en: nm }, category: 'hoodie' };
+    const ref = db.products.find(p => p.category === 'hoodie' && p.leadTime) || {};
+    Object.assign(h, {
+      brand: '', color: 'black', styles: ['street', 'graph'], price: listPrice(h), sizes: ['S', 'M', 'L', 'XL'], available: true,
+      leadTime: ref.leadTime || '',
+      desc: {
+        ru: 'Чёрное худи. На спине большой принт: красная надпись NORM стекает вниз вместе с серым узором ковра. На груди — надпись Norm by azastorm.',
+        uz: "Qora xudi. Orqasida katta pechat: qizil NORM yozuvi kulrang gilam naqshi bilan birga pastga oqib tushadi. Ko'kragida — Norm by azastorm yozuvi.",
+        en: 'Black hoodie. Big back print: a red NORM drips down together with a grey carpet pattern. Norm by azastorm script on the chest.'
+      },
+      photo: SIDE('n32-b'), photo2: SIDE('n32-f'), createdAt: new Date().toISOString()
+    });
+    const at = db.products.map(p => p.category).lastIndexOf('hoodie');
+    db.products.splice(at < 0 ? db.products.length : at + 1, 0, h);
+  }
+  db.dripV = 1; migrated = true;
 }
 if (migrated) save();
 const PHOTO_RE = /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/collection\/sides\/n\d{2}-[fb]\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/;
