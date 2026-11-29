@@ -48,10 +48,17 @@ export function run(o) {
   const quad = new THREE.PlaneGeometry(2, 2);
   const QUAD_VS = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const eyeU = {
-    uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uZoom: { value: 1 }, uFit: { value: 0.5 },
+    uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uZoom: { value: 1 }, uK: { value: 600 }, uEyePx: { value: 300 },
     uDil: { value: 0 }, uBlink: { value: 1 }, uEnergy: { value: 0 }, uAlpha: { value: 1 }, uOpen: { value: 0 }, uShift: { value: 0 },
-    uLook: { value: new THREE.Vector2() }, uCenter: { value: new THREE.Vector2() }
+    uLook: { value: new THREE.Vector2() },
+    // фото глаза: размер, центр зрачка и радиус радужки — в пикселях фото
+    uPhoto: { value: null }, uHas: { value: 0 }, uImg: { value: new THREE.Vector2(774, 1080) }, uPup: { value: new THREE.Vector2(326, 674) }, uIris: { value: 109 }
   };
+  let photoAt = -1; // момент, когда фото глаза загрузилось
+  new THREE.TextureLoader().load('/space/eye-photo.jpg' + V, t => {
+    if (disposed) { t.dispose(); return; }
+    t.anisotropy = aniso; eyeU.uPhoto.value = t; eyeU.uHas.value = 1; photoAt = time;
+  }, undefined, () => { photoAt = time; });
   const eye = new THREE.Mesh(quad, new THREE.ShaderMaterial({
     uniforms: eyeU, vertexShader: QUAD_VS, fragmentShader: EYE_FS,
     transparent: true, depthTest: false, depthWrite: false
@@ -512,7 +519,9 @@ export function run(o) {
     const b = renderer.getDrawingBufferSize(new THREE.Vector2()); eyeU.uRes.value.copy(b);
     cam.aspect = W / H; cam.updateProjectionMatrix();
     logoCam.aspect = W / H; logoCam.updateProjectionMatrix();
-    eyeU.uFit.value = Math.min(0.54, 0.41 * W / H);
+    // сколько пикселей фото на высоту экрана: радужка ≈ 40% высоты, а на узком экране глаз помещается по ширине
+    const K = Math.max(2 * eyeU.uIris.value / 0.4, 570 / (W / H * 1.2));
+    eyeU.uK.value = K; eyeU.uEyePx.value = 2 * eyeU.uIris.value / K * b.y;
     pxU.value = dpr;
     if (logoReady) fitLogo();
   };
@@ -523,7 +532,7 @@ export function run(o) {
 
   // ================= кадр =================
   let time = 0, last = 0, raf = 0, frames = 0, slow = 0, nebulaDone = false;
-  let blinkAt = 2.4, blinkT = -1, sacX = 0, sacY = 0, sacAt = 1.5, gx = 0, gy = 0;
+  let sacX = 0, sacY = 0, sacAt = 1.5, gx = 0, gy = 0;
   const camPos = new THREE.Vector3(), prevPos = new THREE.Vector3(), vel = new THREE.Vector3(), look = new THREE.Vector3(), lookS = new THREE.Vector3(0, 0, -1000);
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), fwd = new THREE.Vector3(), poi = new THREE.Vector3(), starNear = STAR.clone().add(new THREE.Vector3(0, 0, 38));
   let fov = 56, roll = 0, firstFrame = true, readySent = false;
@@ -544,19 +553,17 @@ export function run(o) {
 
     // ---- глаз ----
     const e = clamp(prog / P_EYE);
-    const zoom = Math.exp(Math.pow(e, 1.25) * Math.log(24));
-    if (time > blinkAt && e < 0.12) { blinkT = 0; blinkAt = time + 3 + Math.random() * 3.5; }
-    let blink = time < 1.1 ? 1 - sstep(0.15, 1.1, time) : 0; // глаз открывается при появлении
-    if (blinkT >= 0) { blinkT += dt; blink = Math.max(blink, Math.sin(Math.min(1, blinkT / 0.24) * Math.PI)); if (blinkT > 0.24) blinkT = -1; }
+    const zoom = Math.exp(Math.pow(e, 1.2) * Math.log(9));
+    const blink = photoAt < 0 ? 1 : 1 - sstep(0.1, 1.3, time - photoAt); // кадр с глазом раскрывается, когда фото загрузилось
     if (time > sacAt) { sacX = (Math.random() - 0.5) * 0.9; sacY = (Math.random() - 0.5) * 0.7; sacAt = time + 0.8 + Math.random() * 2.6; }
     const idle = time - lastMove > 2.5 ? 1 : 0.25;
     gx += ((mx * 0.85 + sacX * idle) - gx) * (1 - Math.exp(-dt * 7)); gy += ((my * 0.85 + sacY * idle) - gy) * (1 - Math.exp(-dt * 7));
     energy *= Math.exp(-dt * 1.6);
     const lookK = 1 - sstep(0.0, 0.5, e);
-    eyeU.uTime.value = time; eyeU.uZoom.value = zoom; eyeU.uDil.value = sstep(0.4, 1.0, e); eyeU.uOpen.value = sstep(0.3, 0.95, e);
+    // стоит начать прокрутку — зрачок превращается в портал и расширяется
+    eyeU.uTime.value = time; eyeU.uZoom.value = zoom; eyeU.uDil.value = sstep(0.35, 0.95, e); eyeU.uOpen.value = sstep(0.03, 0.3, e);
     eyeU.uBlink.value = blink; eyeU.uEnergy.value = energy;
-    eyeU.uLook.value.set(clamp(gx, -1, 1) * 0.1 * lookK, clamp(gy, -1, 1) * 0.055 * lookK);
-    eyeU.uCenter.value.copy(eyeU.uLook.value).multiplyScalar(sstep(1.2, 3.5, zoom));
+    eyeU.uLook.value.set(clamp(gx, -1, 1) * lookK, -clamp(gy, -1, 1) * lookK);
     eyeU.uAlpha.value = 1 - sstep(0.93, 1.0, e);
     eyeU.uShift.value = 0.04 * (1 - sstep(0.0, 0.35, e)); // в начале глаз чуть выше центра — под ним подсказка
     eye.visible = e < 0.999;
@@ -646,7 +653,8 @@ export function run(o) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; last = now;
     try { update(dt); render(); } catch (err) { console.error(err); fail(err); return; }
     frames++;
-    if (frames === 2 && !readySent) { readySent = true; o.ready && o.ready(); }
+    // показываем сцену, когда загрузилось фото глаза (или через 6 с, если фото не пришло)
+    if (frames >= 2 && !readySent && (photoAt >= 0 || time > 6)) { readySent = true; if (photoAt < 0) photoAt = time; o.ready && o.ready(); }
     if (frames === 8 && !nebulaDone) { nebulaDone = true; setTimeout(() => { if (!disposed) buildNebulae(); }, 0); }
     // слабое устройство: если кадры долгие, уменьшаем разрешение
     if (frames > 20) { slow = dt > 0.034 ? slow + 1 : Math.max(0, slow - 1); if (slow > 40 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); slow = 0; fit(); } }
@@ -670,15 +678,14 @@ export function run(o) {
   };
 }
 
-// ---------- шейдер глаза ----------
+// ---------- шейдер глаза: фото настоящего глаза, зрачок становится порталом в космос ----------
 const EYE_FS = `
-uniform vec2 uRes, uLook, uCenter;
-uniform float uTime, uZoom, uFit, uDil, uBlink, uEnergy, uAlpha, uOpen, uShift;
+uniform vec2 uRes, uLook, uImg, uPup;
+uniform float uTime, uZoom, uK, uEyePx, uIris, uDil, uBlink, uEnergy, uAlpha, uOpen, uShift, uHas;
+uniform sampler2D uPhoto;
 // цифры 0-9 и знаки + - : / = x, шрифт 3×5 (по 3 бита на строку)
 const int GLY[16] = int[16](31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, 1488, 448, 1040, 4772, 3640, 23213);
 float hash(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
-float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
 float glyph(vec2 g, int id){
   if (g.x < 0.0 || g.x >= 1.0 || g.y < 0.0 || g.y >= 1.0) return 0.0;
   int cx = int(g.x * 3.0), cy = int((1.0 - g.y) * 5.0);
@@ -703,74 +710,38 @@ float hLines(vec2 q, float L, float seed){
   float w = 0.07 + 0.05 * rr, aa = fwidth(y) * 1.3;
   return (1.0 - smoothstep(w, w + aa, abs(fy - 0.5))) * seg * (0.35 + 0.65 * rr);
 }
-// вес слоя деталей: видно, пока символы не мельче ~4px и не крупнее ~150px
-float detailW(float L){ float px = L * uZoom * uFit * uRes.y; return smoothstep(3.5, 8.0, px) * (1.0 - smoothstep(45.0, 120.0, px)); }
+// вес слоя деталей: видно, пока символы не мельче ~4px и не крупнее ~120px
+float detailW(float L){ float px = L * uZoom * uEyePx; return smoothstep(3.5, 8.0, px) * (1.0 - smoothstep(45.0, 120.0, px)); }
 
 void main(){
   vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec2 q = (p - vec2(0.0, uShift)) / (uFit * uZoom) + uCenter;
-  float t = uTime, aa = 1.5 / (uFit * uZoom * uRes.y);
+  vec2 s = p - vec2(0.0, uShift);
+  float t = uTime;
+  // «живой» кадр: камера чуть дышит и следует за курсором
+  vec2 drift = vec2(sin(t * 0.37), cos(t * 0.29)) * 3.0 + uLook * 16.0;
+  vec2 ip = uPup + vec2(1.0, -1.0) * s / uZoom * uK + drift / (0.6 + uZoom * 0.4);   // точка фото в пикселях
+  float pxPer = uRes.y * uZoom / uK;   // экранных пикселей на пиксель фото
 
-  // ---- фон: вихрь цифровых линий, сходящихся к глазу ----
-  vec2 e2 = q * vec2(0.93, 1.68);
-  float r = length(e2), a = atan(e2.y, e2.x + 1e-6);
-  float lr = log(max(r, 1e-4)) * 30.0 - t * 0.32;
-  float li = floor(lr), lf = fract(lr), hl = hash(vec2(li, 1.7));
-  float wdt = 0.035 + 0.07 * hl;
-  float line = 1.0 - smoothstep(wdt, wdt + fwidth(lr) * 1.4, abs(lf - 0.5));
-  float segN = 4.0 + floor(hl * 26.0);
-  float sa = a / 6.2831853 * segN + t * (hash(vec2(li, 9.1)) - 0.5) * 0.9;
-  float seg = step(0.3, hash(vec2(li, floor(sa))));
-  float fade = exp(-max(r - 0.9, 0.0) * 1.15);
-  vec3 lineCol = mix(vec3(1.0, 0.74, 0.34), vec3(0.74, 0.79, 0.9), smoothstep(0.95, 2.0, r));
-  vec3 col = lineCol * line * seg * (0.1 + 0.6 * hash(vec2(li, 4.4))) * fade;
-  // обрывки данных
-  vec2 dc = vec2(sa * 3.0, lr), did = floor(dc), dfr = fract(dc);
-  float dh = hash(did + 3.3);
-  float rect = step(0.972, dh) * step(0.15, dfr.x) * step(dfr.x, 0.85) * step(0.3, dfr.y) * step(dfr.y, 0.7);
-  col += mix(vec3(1.0, 0.82, 0.5), vec3(0.85, 0.9, 1.0), hash(did + 1.1)) * rect * fade * (0.5 + 0.4 * sin(t * 3.0 + dh * 60.0));
-  // золотая пыль
-  vec2 gp = q * 70.0, gid = floor(gp);
-  float gh = hash(gid + 7.0);
-  col += vec3(1.0, 0.8, 0.45) * step(0.94, gh) * smoothstep(0.16, 0.0, length(fract(gp) - 0.5)) * (0.4 + 0.6 * sin(t * 2.0 + gh * 50.0)) * exp(-max(r - 0.85, 0.0) * 1.8) * (1.0 - smoothstep(2.0, 5.0, uZoom));
+  // фото: темнее, контрастнее, теплее — под тёмный стиль сайта; края растворяются в темноте
+  vec3 ph = texture2D(uPhoto, vec2(ip.x / uImg.x, 1.0 - ip.y / uImg.y)).rgb;
+  ph = pow(ph, vec3(1.5)) * vec3(1.08, 0.97, 0.84);
+  ph = mix(vec3(dot(ph, vec3(0.3, 0.59, 0.11))), ph, 0.82);
+  vec2 em = min(ip, uImg - ip);
+  float edge = smoothstep(0.0, 150.0, min(em.x, em.y));
+  float vig = 1.0 - smoothstep(0.3, 1.0, length(s * vec2(0.8, 1.12)));
+  vec3 col = ph * edge * mix(0.18, 1.0, vig) * uHas;
+  col *= mix(mix(0.22, 1.0, smoothstep(-0.5, -0.17, p.y)), 1.0, uOpen);   // низ кадра темнее — там подсказка
 
-  // ---- форма глаза: веки ----
-  float xx = clamp(q.x, -1.0, 1.0);
-  float sh = pow(max(1.0 - xx * xx, 0.0), 0.82), sl = pow(max(1.0 - xx * xx, 0.0), 1.05);
-  float yUp = mix(0.56 * sh, -0.06 * sh, uBlink), yLo = mix(-0.5 * sl, -0.06 * sh, uBlink);
-  float inEye = smoothstep(-aa, aa, yUp - q.y) * smoothstep(-aa, aa, q.y - yLo) * step(abs(q.x), 1.0);
+  // радужка и живой зрачок (чуть «дышит» и сужается, когда двигается курсор)
+  vec2 dq = ip - uPup; float d = length(dq);
+  float irisM = 1.0 - smoothstep(uIris - 4.0, uIris + 3.0, d);
+  float rp = uIris * 0.37 * (1.0 + 0.07 * sin(t * 1.1) - uEnergy * 0.12);
+  col *= 1.0 - 0.38 * (1.0 - smoothstep(rp - 5.0, rp + 6.0, d)) * (1.0 - uOpen);
 
-  // ---- радужка и зрачок ----
-  vec2 dq = q - uLook; float d = length(dq), R = 0.5;
-  float ph = mix(0.43, 0.3, uDil) * (1.0 - uEnergy * 0.04);
-  float pw = mix(0.036, 0.31, uDil) * (1.0 + 0.07 * sin(t * 1.3)) * (1.0 - uEnergy * 0.3 * (1.0 - uDil));
-  float ty = clamp(abs(dq.y) / ph, 0.0, 1.0);
-  float wy = pw * pow(max(1.0 - ty * ty, 0.0), mix(0.85, 0.5, uDil));
-  float pe = max(abs(dq.x) - wy, 0.0) + max(abs(dq.y) - ph, 0.0) * 0.6;
-  float inPup = (1.0 - smoothstep(-aa, aa, abs(dq.x) - wy)) * (1.0 - smoothstep(-aa, aa, abs(dq.y) - ph));
-  float depth = clamp((wy - abs(dq.x)) / max(wy, 1e-4), 0.0, 1.0);
-
-  vec3 eyeC;
-  // белок — тёмная мозаика из «пикселей»
-  vec2 sc = q / 0.02, sid = floor(sc), sf = fract(sc); float sv = hash(sid + 2.0);
-  float edg = smoothstep(0.0, 0.14, min(min(sf.x, sf.y), min(1.0 - sf.x, 1.0 - sf.y)));
-  vec3 scl = (vec3(0.045, 0.05, 0.065) + vec3(0.11, 0.11, 0.13) * sv * sv) * (0.55 + 0.45 * edg);
-  scl += vec3(0.55, 0.3, 0.07) * exp(-max(d - R, 0.0) / 0.07) * 0.45 * (0.4 + sv);
-  scl += vec3(1.0, 0.82, 0.5) * step(0.982, hash(sid + 9.0)) * (0.5 + 0.5 * sin(t * 2.5 + sv * 40.0)) * 0.7;
-  scl *= 0.2 + 0.8 * smoothstep(0.0, 0.09, min(yUp - q.y, q.y - yLo));
-  eyeC = scl;
-  if (d < R * 1.08) {
-    vec2 dir = dq / max(d, 1e-4); float rn = d / R;
-    float f1 = vnoise(dir * 34.0 + vec2(rn * 2.4, -rn * 1.6) + t * 0.03);
-    float f2 = vnoise(dir * 96.0 + rn * 5.0 - t * 0.05);
-    float fib = f1 * 0.62 + f2 * 0.38, fil = smoothstep(0.55, 0.95, fib);
-    float slit = exp(-pe / (R * 0.2));
-    float heat = slit * 1.15 + fil * 0.55 * (1.0 - rn * 0.6) + uEnergy * 0.18;
-    vec3 ic = mix(vec3(0.16, 0.05, 0.01), vec3(0.92, 0.42, 0.07), smoothstep(0.0, 0.45, heat));
-    ic = mix(ic, vec3(1.0, 0.8, 0.38), smoothstep(0.42, 0.95, heat));
-    ic = mix(ic, vec3(1.0, 0.97, 0.86), smoothstep(0.95, 1.5, heat));
-    ic *= 0.32 + 0.95 * fib;
-    // тысячи цифровых линий с символами; при наезде камеры проявляются всё более мелкие слои
+  // при приближении радужка «оцифровывается»: проступают золотые строки кода
+  float digi = smoothstep(1.2, 2.4, uZoom) * irisM;
+  if (digi > 0.001) {
+    vec2 q = dq / uIris * 0.5 * vec2(1.0, -1.0);
     float lines = 0.0, glyphs = 0.0;
     for (int k = 0; k < 3; k++) {
       float L = 0.018 / pow(4.0, float(k));
@@ -779,25 +750,26 @@ void main(){
       if (w2 > 0.001) lines += hLines(q, L * 0.45, float(k) * 7.0) * w2;
     }
     vec3 gold = vec3(1.0, 0.78, 0.36);
-    ic = ic * (0.72 + 0.4 * lines) + gold * glyphs * (0.35 + heat * 0.9) + gold * lines * 0.2 * (0.3 + heat);
-    float limb = smoothstep(0.84, 1.0, rn);
-    ic *= 1.0 - limb * 0.85;
-    ic += vec3(1.0, 0.55, 0.12) * exp(-abs(rn - 1.0) * 40.0) * 0.35;
-    ic += vec3(1.0, 0.92, 0.7) * exp(-pe / 0.012) * 1.1;   // свет из щели зрачка
-    eyeC = mix(scl, ic, 1.0 - smoothstep(R - aa, R + aa, d));
+    col = mix(col, col * vec3(1.25, 0.95, 0.62), digi * 0.6) + gold * (glyphs * 0.9 + lines * 0.28) * digi;
   }
-  eyeC = mix(eyeC, vec3(0.0), inPup);
-  col = mix(col, eyeC, inEye);
-  // золотые искры по краям век
-  float lidGlow = (exp(-abs(q.y - yUp) / 0.007) + exp(-abs(q.y - yLo) / 0.007) * 0.8) * step(abs(q.x), 1.0) * smoothstep(1.0, 0.65, abs(xx));
-  col += vec3(1.0, 0.8, 0.45) * lidGlow * (0.45 + 0.55 * vnoise(vec2(q.x * 140.0, t * 2.0))) * 0.7 * (1.0 - uBlink * 0.5);
-  // вертикальный луч света через зрачок
-  float beam = (exp(-abs(q.x) * 220.0) * 0.8 + exp(-abs(q.x) * 28.0) * 0.16) * exp(-max(abs(q.y) - 0.35, 0.0) * 1.8);
-  col += vec3(1.0, 0.86, 0.55) * beam * (1.0 - uBlink * 0.7) * (1.0 - uDil);
-  col *= 1.0 - smoothstep(0.55, 1.3, length(p)) * 0.75;
-  // зрачок прозрачный: сквозь него виден космос (сначала — едва, потом целиком)
-  float alpha = 1.0 - inPup * inEye * mix(0.28, 1.0, uOpen) * smoothstep(0.0, 0.6, depth);
-  gl_FragColor = vec4(col, alpha * uAlpha);
+
+  // зрачок раскрывается в портал: внутри — космос, по краю — золотое кольцо света
+  float pr = mix(rp, uIris * 2.6, uDil);
+  float inP = 1.0 - smoothstep(pr - 1.5 / pxPer, pr + 1.5 / pxPer, d);
+  float depth = clamp((pr - d) / max(pr, 1.0), 0.0, 1.0);
+  col = mix(col, vec3(0.0), inP * uOpen);
+  float rd = abs(d - pr) * pxPer;   // расстояние до кольца в экранных пикселях
+  col += vec3(1.0, 0.82, 0.5) * (exp(-rd / 4.0) * 1.1 + exp(-rd / 40.0) * 0.4) * uOpen;
+
+  // золотая пыль в темноте вокруг
+  vec2 gp = gl_FragCoord.xy / 9.0, gid = floor(gp); float gh = hash(gid + 7.0);
+  col += vec3(1.0, 0.8, 0.45) * step(0.985, gh) * smoothstep(0.3, 0.0, length(fract(gp) - 0.5)) * (0.3 + 0.7 * sin(t * 1.5 + gh * 50.0)) * (1.0 - edge * vig) * 0.5;
+  // зерно плёнки
+  col += (hash(gl_FragCoord.xy + floor(t * 24.0)) - 0.5) * 0.045;
+  // в начале глаз «открывается»: тёмная щель раскрывается по вертикали
+  col *= smoothstep(0.0, 0.05, (1.0 - uBlink) * 0.62 - abs(s.y));
+  float alpha = 1.0 - inP * uOpen * smoothstep(0.0, 0.5, depth);
+  gl_FragColor = vec4(max(col, 0.0), alpha * uAlpha);
 }`;
 
 // ---------- частицы логотипа ----------
