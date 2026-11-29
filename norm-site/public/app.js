@@ -120,6 +120,53 @@
   };
   var STYLE_ITEM = { min: 'tee', graph: 'tee', sport: 'joggers', street: 'hoodie' };
   var STYLE_KEY = { min: 'q3a', graph: 'q3b', sport: 'q3c', street: 'q3d' };
+  // кроме стиля, каждый ответ подсказывает, какие вещи и цвета ближе человеку
+  var STYLE_CAT = { min: { tee: 2, polo: 1 }, graph: { tee: 2, hoodie: 1 }, sport: { joggers: 2, shorts: 1, hoodie: 1 }, street: { hoodie: 2, tee: 1, joggers: 1 } };
+  var KEY_CAT = {
+    calm: { tee: 1, polo: 1 }, social: { tee: 1, hoodie: 1 }, creative: { tee: 2 }, leader: { polo: 2, tee: 1 }, rebel: { hoodie: 2 },
+    city: { hoodie: 1, tee: 1 }, sport: { joggers: 1, shorts: 1 }, party: { tee: 1, hoodie: 1 }, project: { polo: 1, tee: 1 }, home: { hoodie: 2, joggers: 1 },
+    solid: { polo: 1, tee: 1 }, energy: { shorts: 1, joggers: 1 }, bold: { hoodie: 1, tee: 1 }, easy: { shorts: 1, tee: 1 }, mystery: { hoodie: 1, joggers: 1 }
+  };
+  var KEY_COLOR = {
+    calm: { white: 1, grey: 1, beige: 1 }, social: { white: 1, navy: 1 }, creative: { burgundy: 2, white: 1 }, leader: { black: 2, navy: 1 }, rebel: { black: 2, burgundy: 1 },
+    city: { grey: 1, navy: 1, black: 1 }, sport: { white: 1, grey: 1, navy: 1 }, party: { black: 2, burgundy: 1 }, project: { navy: 1, white: 1 }, home: { grey: 2, beige: 1 },
+    solid: { navy: 2, black: 1 }, energy: { white: 1, burgundy: 1 }, bold: { burgundy: 2, black: 1 }, easy: { white: 2, beige: 1 }, mystery: { black: 2, navy: 1 }
+  };
+  var COLOR_WORDS = { black: /чёрн|черн|black|qora/i, white: /бел|white|\boq\b/i, navy: /син|navy|blue|ko'k/i, burgundy: /бордо|красн|вишн|red|burgundy|qizil/i, grey: /сер(ый|ая|ое|ые)|grey|gray|kulrang/i, beige: /беж|песоч|beige|bej/i };
+  var CAT_WORDS = { hoodie: /худи|толстов|hoodie|xudi/i, tee: /футбол|t-?shirt|\btee\b|futbolka/i, polo: /поло|polo/i, joggers: /штан|брюк|джогг|pants|jogger|shim/i, shorts: /шорт|shorts/i };
+  function quizPrefs() {
+    var cat = {}, col = {}, add = function (dst, src) { Object.keys(src || {}).forEach(function (k) { dst[k] = (dst[k] || 0) + src[k]; }); };
+    QUIZ.forEach(function (s) {
+      var v = quiz[s.k]; add(cat, KEY_CAT[v]); add(col, KEY_COLOR[v]);
+      if (v === 'own') {
+        var t = quizOwn[s.k];
+        Object.keys(COLOR_WORDS).forEach(function (c) { if (COLOR_WORDS[c].test(t)) col[c] = (col[c] || 0) + 3; });
+        Object.keys(CAT_WORDS).forEach(function (c) { if (CAT_WORDS[c].test(t)) cat[c] = (cat[c] || 0) + 3; });
+      }
+    });
+    return { cat: cat, col: col };
+  }
+  // недавно показанные вещи — следующий подбор их избегает, чтобы образы не повторялись
+  function lookSeen() { try { return JSON.parse(localStorage.getItem('lookSeen') || '[]'); } catch (e) { return []; } }
+  function rememberLook(items) {
+    var seen = lookSeen(); items.forEach(function (p) { seen.unshift(p.id); });
+    try { localStorage.setItem('lookSeen', JSON.stringify(seen.slice(0, 14))); } catch (e) {}
+  }
+  // случайный выбор с весами
+  function pickW(list, w) {
+    var tot = 0, ws = list.map(function (x) { var v = Math.max(0, w(x)); tot += v; return v; });
+    if (!tot) return list[0];
+    var r = Math.random() * tot;
+    for (var i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  // случайная вещь среди почти лучших: чем ближе к лучшей по очкам, тем вероятнее
+  function pickTop(list, score, spread) {
+    if (!list.length) return null;
+    var sc = list.map(function (p) { return { p: p, s: score(p) }; }).sort(function (a, b) { return b.s - a.s; });
+    var floor = sc[0].s - spread, near = sc.filter(function (x) { return x.s >= floor; });
+    return pickW(near, function (x) { return 0.6 + (x.s - floor); }).p;
+  }
   // голоса одного ответа за стили: { min: 2 } и т. п.
   function answerVotes(s) {
     var v = quiz[s.k], out = {}, add = KEY_STYLE[v] || {};
@@ -130,13 +177,17 @@
   function rulesStyle() {
     var sc = { min: 0, graph: 0, sport: 0, street: 0 }, votes = QUIZ.map(answerVotes);
     votes.forEach(function (vt) { Object.keys(vt).forEach(function (st) { sc[st] += vt[st]; }); });
-    var style = ['min', 'street', 'graph', 'sport'].reduce(function (a, b) { return sc[b] > sc[a] ? b : a; });
-    return { style: style, sc: sc, votes: votes };
+    // стиль с наибольшим числом голосов; при ничьей — случайный из лидеров
+    var best = Math.max(sc.min, sc.graph, sc.sport, sc.street);
+    var leaders = ['min', 'street', 'graph', 'sport'].filter(function (s) { return sc[s] === best; });
+    var style = leaders[Math.floor(Math.random() * leaders.length)];
+    return { style: style, sc: sc, votes: votes, prefs: quizPrefs() };
   }
   // снимок ответов, чтобы объяснение не зависело от того, что человек нажмёт потом
   function quizSnap() { return QUIZ.map(function (s) { return { q: s.q, key: quiz[s.k], own: quizOwn[s.k].trim() }; }); }
   function rulesLook(rs, ans) {
-    var style = rs.style, q = { item: STYLE_ITEM[style], size: lookSize, style: style }, outfit = buildOutfit(q), m = matchShoes(q, outfit)[0];
+    var style = rs.style, q = { size: lookSize, style: style, prefs: rs.prefs, seen: lookSeen() }, outfit = buildOutfit(q), m = matchShoes(q, outfit)[0];
+    rememberLook(outfit.items);
     return { source: 'rules', style: style, outfit: outfit, why: {}, shoe: m ? { p: m.p, r: m, q: q } : null, rs: rs, ans: ans };
   }
   // ответ ИИ (id вещей из каталога) → образ на странице
@@ -203,14 +254,24 @@
   function hasStyle(p, st) { return (p.styles || []).indexOf(st) >= 0; }
   function sizeFor(p, size) { return (p.sizes || []).indexOf(size) >= 0 ? size : (p.sizes || [])[0] || sizes()[0]; }
 
-  // образ: главная вещь по ответам + вещи, цвета которых сочетаются с ней
+  // образ: главная вещь по ответам + вещи, цвета которых сочетаются с ней.
+  // Тип главной вещи и сами вещи выбираются случайно среди подходящих (с весами по ответам) —
+  // разные ответы дают разные образы, а повторный подбор — новое сочетание.
   function buildOutfit(q) {
     var pool = PRODUCTS.filter(function (p) { return p.available !== false && p.category !== 'sneakers' && SLOT[p.category]; });
+    var pc = q.prefs || { cat: {}, col: {} }, seen = q.seen || [];
     var inSize = function (p) { return (p.sizes || []).indexOf(q.size) >= 0; };
-    var base = function (p) { return (inSize(p) ? 4 : 0) + (hasStyle(p, q.style) ? 6 : 0) + (p.color ? 1 : 0); };
-    var mains = pool.filter(function (p) { return p.category === q.item; });
-    mains.sort(function (a, b) { return base(b) - base(a); });
-    var main = mains[0] || null;
+    var base = function (p) {
+      return (inSize(p) ? 4 : 0) + (hasStyle(p, q.style) ? 5 : 0) + (p.color ? 1 : 0) + (pc.col[p.color] || 0) * 1.6 - (seen.indexOf(p.id) >= 0 ? 4 : 0);
+    };
+    var item = q.item;
+    if (!item) {
+      var catW = {};
+      ['tee', 'polo', 'hoodie', 'joggers', 'shorts'].forEach(function (c) { catW[c] = ((STYLE_CAT[q.style] || {})[c] || 0) + (pc.cat[c] || 0); });
+      var cats = Object.keys(catW).filter(function (c) { return catW[c] > 0 && pool.some(function (p) { return p.category === c; }); });
+      item = cats.length ? pickW(cats, function (c) { return catW[c] * catW[c]; }) : STYLE_ITEM[q.style];
+    }
+    var main = pickTop(pool.filter(function (p) { return p.category === item; }), base, 4);
     if (!main) return { items: [], palette: [], tone: 'mixed', total: 0 };
     var items = [main], taken = {}; taken[SLOT[main.category]] = 1;
     ['top', 'bottom', 'cap'].forEach(function (slot) {
@@ -221,8 +282,7 @@
         var harmony = items.reduce(function (a, it) { return a + pairFit(it.color, p.color); }, 0) / items.length;
         return harmony * 1.5 + base(p);
       };
-      cands.sort(function (a, b) { return sc(b) - sc(a); });
-      items.push(cands[0]); taken[slot] = 1;
+      items.push(pickTop(cands, sc, 3)); taken[slot] = 1;
     });
     return outfitMeta(items);
   }
@@ -271,7 +331,9 @@
       res.push({ p: sh, score: score, styleHit: !!style });
     });
     res.sort(function (a, b) { return b.score - a.score || (+a.p.price || 0) - (+b.p.price || 0); });
-    return res.slice(0, 1);
+    // из почти равных по очкам пар — случайная, чтобы кроссовки тоже не повторялись
+    var near = res.filter(function (r) { return r.score >= (res[0] ? res[0].score : 0) - 0.8; });
+    return near.length ? [near[Math.floor(Math.random() * near.length)]] : [];
   }
 
   function shoeReasons(r, q, outfit) {

@@ -458,6 +458,12 @@ export function run(o) {
 
   // ================= управление: колесо, пальцы, клавиши =================
   let target = 0, prog = 0, locked = false, outro = 0, finished = false;
+  const HAPTICS = [
+    { p: 0.09, v: [22], t: 1 },             // зрачок раскрывается
+    { p: 0.27, v: [35, 45, 55], t: 2 },     // падение в космос
+    { p: 0.885, v: [90], t: 1 },            // вспышка звезды
+    { p: 0.965, v: [30, 70, 45], t: 2 }     // звезда собирается в NORM
+  ];
   const add = d => { if (locked || failed) return; target = clamp(target + d); };
   const onWheel = e => {
     e.preventDefault();
@@ -465,9 +471,35 @@ export function run(o) {
     if (Math.abs(e.deltaX) > Math.abs(dy)) dy = e.deltaMode === 1 ? e.deltaX * 33 : e.deltaX;
     add(clamp(dy, -240, 240) / WHEEL_PX);
   };
+  // ---- вибрация на телефоне ----
+  // Android: navigator.vibrate — браузер разрешает её только после первого касания экрана.
+  // iPhone: сайтам вибрация недоступна; на iOS 18+ лёгкий «тап» даёт переключатель <input switch>,
+  // если нажать его в момент касания — поэтому на iPhone толчки срабатывают при касаниях.
+  const canVib = touch && typeof navigator.vibrate === 'function';
+  const iosTap = (() => {
+    if (!touch || canVib || !/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent)) return null;
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; l.setAttribute('aria-hidden', 'true'); l.appendChild(i);
+    l.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none';
+    document.body.appendChild(l); return l;
+  })();
+  let touched = false, tapQ = 0, lastBuzz = 0;
+  const buzz = (pattern, taps) => {
+    const now = performance.now(); if (now - lastBuzz < 120) return; lastBuzz = now;
+    if (canVib) { if (touched) try { navigator.vibrate(pattern); } catch (e) {} }
+    else if (iosTap) tapQ = Math.min(3, tapQ + (taps || 1));
+  };
+  const iosFlush = () => { if (iosTap && tapQ > 0) { tapQ--; try { iosTap.click(); } catch (e) {} } };
+  const firstTouch = () => {
+    if (touched) return; touched = true;
+    if (canVib) try { navigator.vibrate([18, 70, 30]); } catch (e) {} // «сердцебиение»: глаз почувствовал касание
+    else if (iosTap) try { iosTap.click(); } catch (e) {}
+  };
+
   let pinch = 0, lastY = null;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   const onTouchStart = e => {
+    iosFlush();
     if (e.touches.length >= 2) { pinch = dist(e.touches); lastY = null; }
     else if (e.touches.length === 1) { lastY = e.touches[0].clientY; gazeTouch(e.touches[0]); }
   };
@@ -480,6 +512,7 @@ export function run(o) {
     }
   };
   const onTouchEnd = e => {
+    if (!touched) firstTouch(); else iosFlush();
     if (e.touches.length >= 2) pinch = dist(e.touches);
     else if (e.touches.length === 1) { pinch = 0; lastY = e.touches[0].clientY; }
     else { pinch = 0; lastY = null; }
@@ -541,6 +574,8 @@ export function run(o) {
     } else { prog = Math.min(1, prog + dt * 0.08); outro += dt; }
     if (prog > 0.62 && !logoBuilding) buildLogo();
     o.progress && o.progress(prog);
+    // вибрация в ключевые моменты: зрачок раскрывается, падение в космос, вспышка звезды, рождение логотипа
+    for (const h of HAPTICS) if (!h.done && prog >= h.p) { h.done = true; buzz(h.v, h.t); }
 
     // ---- глаз ----
     const e = clamp(prog / P_EYE);
@@ -572,6 +607,7 @@ export function run(o) {
     fwd.subVectors(look, camPos).normalize(); poi.set(0, 0, 0); let wsum = 0;
     for (const pl of pois) {
       tmp.subVectors(pl.pos, camPos); const d = tmp.length(), ahead = tmp.dot(fwd) / d;
+      if (!pl.felt && prog > P_FLY0 && d < Math.max(pl.r * 8, 150)) { pl.felt = true; buzz([14], 1); } // лёгкий толчок, когда пролетаешь планету
       const w = sstep(Math.max(pl.r * 14, 280), pl.r * 3.5, d) * sstep(0.15, 0.55, ahead) * (pl.k || 0.5);
       if (w > 0.001) { poi.addScaledVector(pl.pos, w); wsum += w; }
     }
@@ -661,6 +697,8 @@ export function run(o) {
       document.removeEventListener('gesturestart', onGesture); document.removeEventListener('gesturechange', onGesture);
       window.removeEventListener('keydown', onKey); window.removeEventListener('pointermove', onMove); window.removeEventListener('resize', onResize);
       if (debug) delete window.__intro;
+      if (iosTap) iosTap.remove();
+      if (canVib) try { navigator.vibrate(0); } catch (e) {}
       [space, overlay, logoScene].forEach(s => s.traverse(ob => {
         if (ob.geometry) ob.geometry.dispose();
         if (ob.material) { const m = ob.material; ['map', 'alphaMap'].forEach(k => m[k] && m[k].dispose()); if (m.uniforms) Object.values(m.uniforms).forEach(u => u.value && u.value.isTexture && u.value.dispose()); m.dispose(); }

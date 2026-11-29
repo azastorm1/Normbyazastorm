@@ -230,6 +230,24 @@ if (db.sidesV !== 3) {
   });
   db.sidesV = 3; migrated = true;
 }
+// Norm Zip Set — по просьбе владельца это два отдельных товара: зип-худи (p29) и штаны (p31)
+if (db.splitV !== 1) {
+  const zs = db.products.find(p => p.id === 'p29');
+  if (zs) {
+    if (((zs.name && zs.name.ru) || '') === 'Norm Zip Set') zs.name = { ru: 'Norm Zip Hoodie', uz: 'Norm Zip Hoodie', en: 'Norm Zip Hoodie' };
+    zs.photo = SIDE('n29-f'); zs.photo2 = SIDE('n29-b');
+  }
+  if (!db.products.some(p => p.id === 'p31')) {
+    const nm = 'Norm Pants Grey', pants = { id: 'p31', name: { ru: nm, uz: nm, en: nm }, category: 'joggers' };
+    const ref = db.products.find(p => p.category === 'joggers' && p.leadTime) || {};
+    db.products.push(Object.assign(pants, {
+      brand: '', color: 'grey', styles: guessStyles(pants), price: PRICE_LIST.joggers, sizes: ['S', 'M', 'L', 'XL'], available: true,
+      leadTime: ref.leadTime || '', desc: Object.assign({ ru: '', uz: '', en: '' }, zs && zs.desc),
+      photo: SIDE('n31-f'), photo2: SIDE('n31-b'), createdAt: new Date().toISOString()
+    }));
+  }
+  db.splitV = 1; migrated = true;
+}
 if (migrated) save();
 const PHOTO_RE = /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/collection\/sides\/n\d{2}-[fb]\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/;
 function cleanProduct(b, cur) {
