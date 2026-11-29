@@ -30,6 +30,25 @@
   var S = 1, SW = 0, SH = 0, ROD = 0, SAG = 0, FLOOR = 0, SP = 0, CW = 0, PADL = 0;
   var pan = 0, panT = 0, focus = 0, focusT = 0, prevFocus = 0, mouseIn = false, mouseX = 0, cur = -1;
   var raf = 0, idle = 0, lastT = 0, PERS = 1300, trackT = '';
+  var mouseY = 0, mvx = 0, mvy = 0, lastMoveT = 0, lastAct = performance.now(), RAD = Math.PI / 180;
+
+  // ---------- мягкие вещи в 3D (rail3d.js); без WebGL остаются обычные картинки ----------
+  var GL = null;
+  function glReady() {
+    var R3 = window.NormRail3D; if (!R3 || GL) return;
+    if (!R3.init(show)) return;
+    GL = R3; show.classList.add('gl');
+    if (G.length) { layout(); glItems(); }
+    wake();
+  }
+  function glItems() {
+    if (!GL) return;
+    GL.setItems(G.map(function (g) { return { img: g.img, kind: g.m ? g.kind : 'flat', w: g.w, h: g.h, drop: g.drop, hx: g.hx, tag: tagText(g.p), out: g.p.available === false }; }),
+      { W: SW, H: SH, S: S, D: +PERS });
+    G.forEach(function (g) { g.T1 = g.o1 = g.zi = null; });
+  }
+  window.addEventListener('norm:rail3d', glReady);
+  window.addEventListener('norm:rail3d-lost', function () { GL = null; show.classList.remove('gl'); show.style.cursor = ''; layout(); wake(); });
 
   // ---------- язык ----------
   function applyLang() {
@@ -79,7 +98,8 @@
   $('cats').addEventListener('click', function (e) { var b = e.target.closest('button[data-c]'); if (b && b.dataset.c !== cat) setCat(b.dataset.c, true); });
 
   // ---------- вешалки и ценники ----------
-  function tagHTML(p) { return p.available === false ? esc(T('out_stock')) : (p.price ? grp(p.price, ' ') : '—'); }
+  function tagText(p) { return p.available === false ? T('out_stock') : (p.price ? grp(p.price, ' ') : '—'); }
+  function tagHTML(p) { return esc(tagText(p)); }
   function hookPath(hx, y0, s) {
     return 'M' + f1(hx) + ' ' + f1(y0) + ' L' + f1(hx) + ' ' + f1(y0 * 0.55) +
       ' C' + f1(hx) + ' ' + f1(y0 * 0.3) + ' ' + f1(hx - 8 * s) + ' ' + f1(y0 * 0.22) + ' ' + f1(hx - 8 * s) + ' ' + f1(0.5 * s) +
@@ -140,7 +160,7 @@
     });
     $('loading').hidden = true;
     $('dots').innerHTML = LIST.length > 1 ? LIST.map(function (p, i) { return '<button type="button" aria-label="' + esc(L(p.name)) + '" data-i="' + i + '"></button>'; }).join('') : '';
-    layout();
+    layout(); glItems(); lastAct = performance.now();
     var start = touch ? 0 : Math.floor((LIST.length - 1) / 2);
     if (touch) { scroller.scrollLeft = 0; } else { focus = focusT = G.length ? G[start].cx : 0; pan = panT = clamp(focus - SW / 2, 0, Math.max(0, CW - SW)); }
     prevFocus = focus;
@@ -173,6 +193,7 @@
       g.hb.innerHTML = hg.back; g.hf.innerHTML = hg.front;
       g.tag.style.left = f1(hg.tagX) + 'px'; g.tag.style.top = f1(hg.tagY) + 'px';
       g.tag.style.height = f1(21 * S) + 'px'; g.tag.style.fontSize = f1(Math.max(9, 11 * S)) + 'px'; g.tag.style.padding = '0 ' + f1(7 * S) + 'px';
+      g.el.style.top = GL ? f1(ROD) + 'px' : '0';   // в 3D-режиме кнопка — только рамка фокуса для клавиатуры
       g.slot.style.left = f1(g.cx - SP / 2) + 'px'; g.slot.style.width = f1(SP) + 'px';
       g.sh.style.left = f1(g.cx - w * 0.38) + 'px'; g.sh.style.width = f1(w * 0.76) + 'px'; g.sh.style.top = f1(FLOOR + 8 * S) + 'px';
     });
@@ -209,7 +230,7 @@
       var g = G[i], d = (g.cx - focus) / SP, ad = Math.abs(d);
       if (ad < bestD) { bestD = ad; best = i; }
       if (g.cx + g.w < v0 || g.cx - g.w > v1) {
-        if (g.vis !== false) { g.el.style.visibility = g.sh.style.visibility = 'hidden'; g.vis = false; }
+        if (g.vis !== false) { g.el.style.visibility = g.sh.style.visibility = 'hidden'; g.vis = false; if (GL) GL.hide(i); }
         g.sw = g.v = 0; continue;
       }
       if (g.vis === false) g.el.style.visibility = g.sh.style.visibility = '';
@@ -224,13 +245,25 @@
       if (!g.ready) { e = 0; op = 0; }
       else if (g.t0) { var k2 = (now - g.t0) / 560; if (k2 < 1) { e = k2 < 0 ? 0 : easeOutBack(k2); op = clamp(k2 * 2.4, 0, 1); moving = true; } else g.t0 = 0; }
       var y = rodY(g.cx - pan) + (1 - e) * -110 * S;
-      var T1 = 'translate3d(0,' + f1(y) + 'px,0) perspective(' + PERS + 'px) translateZ(' + f1(z) + 'px) rotateY(' + ry.toFixed(1) + 'deg) rotateZ(' + g.sw.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
-      if (T1 !== g.T1) { g.hang.style.transform = T1; g.T1 = T1; }
-      var o1 = op.toFixed(2); if (o1 !== g.o1) { g.el.style.opacity = o1; g.o1 = o1; }
-      var zi = 100 - Math.round(ad * 10); if (zi !== g.zi) { g.el.style.zIndex = zi; g.zi = zi; }
+      if (GL) {
+        // 3D: отдаём позу вещи (точка крючка, поворот, качание) — ткань и картинку считает rail3d.js
+        GL.pose(i, g.cx - pan - SW / 2, SH / 2 - y, z, ry * RAD, -g.sw * RAD, sc, op, 100 - Math.round(ad * 10));
+      } else {
+        var T1 = 'translate3d(0,' + f1(y) + 'px,0) perspective(' + PERS + 'px) translateZ(' + f1(z) + 'px) rotateY(' + ry.toFixed(1) + 'deg) rotateZ(' + g.sw.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
+        if (T1 !== g.T1) { g.hang.style.transform = T1; g.T1 = T1; }
+        var o1 = op.toFixed(2); if (o1 !== g.o1) { g.el.style.opacity = o1; g.o1 = o1; }
+        var zi = 100 - Math.round(ad * 10); if (zi !== g.zi) { g.el.style.zIndex = zi; g.zi = zi; }
+      }
       var so = ((0.4 + a * 0.25) * op).toFixed(2); if (so !== g.so) { g.sh.style.opacity = so; g.so = so; }
       var st = 'translateX(' + Math.round(Math.sin(g.sw * Math.PI / 180) * (g.drop + g.h) * 0.8) + 'px) scaleX(' + (0.55 + 0.45 * Math.cos(ry * Math.PI / 180) + a * 0.08).toFixed(2) + ')';
       if (st !== g.st) { g.sh.style.transform = st; g.st = st; }
+    }
+    if (GL) {
+      // ткань: курсор продавливает её, в покое она ещё ~5 с чуть «дышит», потом всё замирает (не тратим батарею)
+      var br = still2 ? 0 : clamp(1 - (now - lastAct - 5000) / 1500, 0, 1), dec = Math.exp(-dt * 6);
+      mvx *= dec; mvy *= dec;
+      var en = GL.render(dt, { x: mouseX - SW / 2, y: SH / 2 - mouseY, vx: mvx, vy: -mvy, active: mouseIn && !touch, breath: br });
+      if (en > 0.02 || br > 0) moving = true;
     }
     if (best !== cur && best >= 0) setCurrent(best);
     idle = moving ? 0 : idle + 1;
@@ -255,13 +288,23 @@
   // ---------- управление ----------
   show.addEventListener('pointermove', function (e) {
     if (e.pointerType !== 'mouse') return;
-    mouseIn = true; mouseX = e.clientX - show.getBoundingClientRect().left; wake();
+    var r = show.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = performance.now();
+    if (mouseIn && lastMoveT) { var dtm = Math.max(8, t - lastMoveT); mvx = mvx * 0.5 + (x - mouseX) / dtm * 500; mvy = mvy * 0.5 + (y - mouseY) / dtm * 500; }
+    mouseIn = true; mouseX = x; mouseY = y; lastMoveT = t; lastAct = t;
+    if (GL) show.style.cursor = GL.pick(x - SW / 2, SH / 2 - y) >= 0 ? 'pointer' : '';
+    wake();
   });
   show.addEventListener('pointerleave', function (e) {
     if (e.pointerType !== 'mouse') return;
-    mouseIn = false; if (G[cur]) focusT = G[cur].cx; wake();   // вещь под курсором остаётся лицом
+    mouseIn = false; lastMoveT = 0; if (G[cur]) focusT = G[cur].cx; wake();   // вещь под курсором остаётся лицом
   });
-  scroller.addEventListener('scroll', wake, { passive: true });
+  scroller.addEventListener('scroll', function () { lastAct = performance.now(); wake(); }, { passive: true });
+  // в 3D-режиме вещь под пальцем/курсором находим сами (кнопки-картинки спрятаны)
+  show.addEventListener('click', function (e) {
+    if (!GL || e.target.closest('.g')) return;
+    var r = show.getBoundingClientRect(), i = GL.pick(e.clientX - r.left - SW / 2, SH / 2 - (e.clientY - r.top));
+    if (i >= 0) openSheet(i);
+  });
   $('dots').addEventListener('click', function (e) { var b = e.target.closest('button[data-i]'); if (b) goTo(+b.dataset.i, true); });
   show.addEventListener('keydown', function (e) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -271,7 +314,7 @@
   var rT = 0;
   window.addEventListener('resize', function () {
     clearTimeout(rT); rT = setTimeout(function () {
-      var keep = cur; layout();
+      var keep = cur; layout(); glItems();
       if (touch) scroller.scrollLeft = G[keep] ? G[keep].cx - SW / 2 : 0;
       else if (G[keep]) { focus = focusT = G[keep].cx; pan = panT = clamp(focus - SW / 2, 0, Math.max(0, CW - SW)); }
       wake();
@@ -357,6 +400,7 @@
 
   // ---------- старт ----------
   applyLang(); updateCount();
+  if (window.NormRail3D) glReady();
   Promise.all([
     fetch('/api/public', { cache: 'no-store' }).then(function (r) { return r.json(); }),
     fetch('/rail/manifest.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })

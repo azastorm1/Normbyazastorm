@@ -73,8 +73,13 @@ h1 mark{background:var(--acid);color:#0b0c10;padding:0 .14em .02em;border-radius
 /* вещь на вешалке */
 .g{position:absolute;top:0;padding:0;border:0;background:none;outline:none;-webkit-tap-highlight-color:transparent;z-index:5;pointer-events:none}
 .hang{position:relative;will-change:transform;pointer-events:auto;cursor:pointer}
-/* тень уже «впечена» в картинку вещи — без CSS-фильтров, чтобы поворот не тормозил */
 .hang img{position:absolute;left:0;display:block;height:auto;max-width:none;pointer-events:none;-webkit-user-drag:none}
+/* запасной режим без WebGL: картинки с тенью */
+.showroom:not(.gl) .hang img{filter:drop-shadow(0 14px 12px rgba(0,0,0,.24))}
+/* 3D-режим: вещи рисует rail3d.js на холсте; кнопки остаются для клавиатуры и экранных читалок */
+.rail-gl{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
+.showroom.gl .hang{visibility:hidden}
+.showroom.gl .g:focus-visible{outline:2px solid var(--acid);outline-offset:6px;border-radius:14px}
 .hang img.flat{object-fit:cover;border-radius:12px;background:#fff;box-shadow:0 16px 26px -12px rgba(0,0,0,.4)}
 .hgr{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .hgr .wire{fill:none;stroke:#3d3f45;stroke-linecap:round;stroke-linejoin:round}
@@ -112,7 +117,7 @@ h1 mark{background:var(--acid);color:#0b0c10;padding:0 .14em .02em;border-radius
 .s-hang{position:absolute;left:50%;top:53px;z-index:1;transform-origin:50% 0;animation:sway 5.5s ease-in-out infinite}
 .s-hang.turn{animation:none;transition:transform .2s ease-in;transform:rotateY(90deg)}
 @keyframes sway{0%,100%{transform:rotate(-1.1deg)}50%{transform:rotate(1.1deg)}}
-.s-hang img{position:absolute;left:0;max-width:none}
+.s-hang img{position:absolute;left:0;max-width:none;filter:drop-shadow(0 18px 16px rgba(0,0,0,.26)) drop-shadow(0 2px 3px rgba(0,0,0,.14))}
 .s-hang img.flat{object-fit:cover;border-radius:14px;background:#fff;box-shadow:0 20px 34px -14px rgba(0,0,0,.4)}
 .s-nav{position:absolute;bottom:18px;z-index:3;width:42px;height:42px;border-radius:50%;border:0;background:rgba(15,17,23,.82);color:#fff;font-size:17px;font-weight:800;transition:transform .2s}
 .s-nav:hover{transform:scale(1.08)}
