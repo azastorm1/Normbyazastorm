@@ -203,7 +203,16 @@ seed.forEach((x, i) => {
 // Ключ — исходное фото коллекции. b — фото другой стороны; f — новое основное фото (коллажи разрезаны на перед и спину).
 // Часть товаров — одна и та же вещь, снятая спереди и сзади: у них вторая сторона — фото соседнего товара.
 const SIDE = s => '/collection/sides/' + s + '.jpg', COLL = n => '/collection/n' + n + '.jpg';
+// одна вещь, выставленная двумя товарами (перед и спина) — по просьбе владельца оставляем один товар:
+// ключ — лишний товар, значение — товар, у которого его фото становится второй стороной
+const MERGED = { p10: 'p01' }; // Golden Youth Tee — это спина Eagle Tee
+if (db.mergeV !== 1) {
+  db.products = db.products.filter(p => !(MERGED[p.id] && /^\/collection\/n\d{2}\.jpg$/.test(p.photo || '')));
+  db.mergeV = 1; migrated = true;
+}
 const SIDES = {
+  '01': { b: COLL('10') }, '09': { b: COLL('03') }, // владелец: у Silence Within спереди тот же принт, что у Letter Tee
+
   '02': { b: COLL('08') }, '08': { b: COLL('02') }, '04': { b: COLL('11') }, '11': { b: COLL('04') },
   '15': { b: COLL('18') }, '18': { b: COLL('15') }, '16': { b: COLL('19') }, '19': { b: COLL('16') },
   '22': { b: COLL('23') }, '23': { b: COLL('22') }, '24': { b: COLL('30') }, '30': { b: COLL('24') },
@@ -212,14 +221,14 @@ const SIDES = {
   '12': { b: SIDE('n12-f') }, '17': { b: SIDE('n17-b') }, '20': { b: SIDE('n20-b') }, '21': { b: SIDE('n21-b') },
   '25': { f: SIDE('n25-f'), b: SIDE('n25-b') }, '26': { f: SIDE('n26-f'), b: SIDE('n26-b') }, '29': { f: SIDE('n29-f'), b: SIDE('n29-b') }
 };
-if (db.sidesV !== 1) {
+if (db.sidesV !== 3) {
   db.products.forEach(p => {
     const m = /^\/collection\/n(\d{2})\.jpg$/.exec(p.photo || ''), s = m && SIDES[m[1]];
     if (!s || p.photo2) return;
     if (s.f) p.photo = s.f;
     p.photo2 = s.b;
   });
-  db.sidesV = 1; migrated = true;
+  db.sidesV = 3; migrated = true;
 }
 if (migrated) save();
 const PHOTO_RE = /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/collection\/sides\/n\d{2}-[fb]\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/;
