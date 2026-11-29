@@ -128,6 +128,12 @@
       var g = { p: p, m: m, kind: kind, el: el, slot: slot, sh: sh, hang: el.firstChild, img: el.querySelector('img'), hb: el.querySelector('.hb'), hf: el.querySelector('.hf'), tag: el.querySelector('.tag'),
         sw: 0, v: animate && !still2 ? (Math.random() - 0.5) * 30 : 0, t0: animate && !still2 ? t0 + i * 55 : 0, i: i };
       g.tag.innerHTML = tagHTML(p);
+      // вещь (вместе с вешалкой) появляется, когда загрузилась её картинка — без пустых вешалок на медленном интернете
+      g.ready = g.img.complete && g.img.naturalWidth > 0;
+      if (!g.ready) {
+        var shown = function () { if (g.ready) return; g.ready = true; if (!still2) { g.t0 = performance.now(); g.v = (Math.random() - 0.5) * 30; } wake(); };
+        g.img.addEventListener('load', shown, { once: true }); g.img.addEventListener('error', shown, { once: true });
+      }
       el.addEventListener('click', function () { openSheet(i); });
       el.addEventListener('focus', function () { goTo(i, true); });
       G.push(g);
@@ -204,7 +210,8 @@
       if (g.sw > 9) { g.sw = 9; g.v *= -0.3; } else if (g.sw < -9) { g.sw = -9; g.v *= -0.3; }
       if (Math.abs(g.v) > 0.04 || Math.abs(g.sw) > 0.04) moving = true;
       var e = 1, op = 1;
-      if (g.t0) { var k2 = (now - g.t0) / 560; if (k2 < 1) { e = k2 < 0 ? 0 : easeOutBack(k2); op = clamp(k2 * 2.4, 0, 1); moving = true; } else g.t0 = 0; }
+      if (!g.ready) { e = 0; op = 0; }
+      else if (g.t0) { var k2 = (now - g.t0) / 560; if (k2 < 1) { e = k2 < 0 ? 0 : easeOutBack(k2); op = clamp(k2 * 2.4, 0, 1); moving = true; } else g.t0 = 0; }
       var y = rodY(g.cx - pan) + (1 - e) * -110 * S;
       g.el.style.transform = 'translate3d(0,' + f1(y) + 'px,0)';
       g.el.style.opacity = op; g.el.style.zIndex = 100 - Math.round(ad * 10);
@@ -346,5 +353,7 @@
     var want = (location.hash || '').replace('#', ''), have = catsWithItems();
     applyLang();
     setCat(want === 'all' || have.indexOf(want) >= 0 ? want : (have.indexOf('hoodie') >= 0 ? 'hoodie' : have[0] || 'all'), true);
+    // остальные вкладки подгружаем заранее, чтобы при переключении вещи появлялись сразу
+    setTimeout(function () { ALL.forEach(function (p) { var m = MAN[p.photo]; if (m) { var im = new Image(); im.decoding = 'async'; im.src = m.img; } }); }, 1500);
   }).catch(function () { $('loading').textContent = '⚠'; });
 })();
