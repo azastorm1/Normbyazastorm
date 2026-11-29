@@ -12,12 +12,16 @@
 </head>
 <body>
 
-<div id="intro" aria-hidden="true">
-  <canvas id="introCanvas"></canvas>
-  <div class="intro-ui">
-    <button id="skipIntro" data-i18n="skip"></button>
-    <button id="snd" title="sound">♪</button>
+<div id="intro">
+  <canvas id="introCanvas" aria-hidden="true"></canvas>
+  <div class="intro-load" aria-hidden="true"></div>
+  <div class="intro-lite" aria-hidden="true"><div class="il-star"></div><div class="il-logo">NORM</div></div>
+  <div class="intro-hint" id="introHint" aria-hidden="true">
+    <span class="ih-mouse"></span><span class="ih-pinch"><i></i><i></i></span>
+    <span class="ih-txt"></span>
   </div>
+  <div class="intro-prog" aria-hidden="true"><i id="introBar"></i></div>
+  <button id="skipIntro" type="button">Skip intro</button>
 </div>
 
 <header id="hdr">
@@ -128,7 +132,8 @@
           <a href="https://sketchfab.com/models/74338ce284664c66bc9ccf365602953b" target="_blank" rel="noopener">Oversize T-Shirt</a> — chmilstudio ·
           <a href="https://sketchfab.com/models/9c6f80d0d57c439084fb0dc13f268442" target="_blank" rel="noopener">Simple Sweatpants Model</a> — earlymonke ·
           <a href="https://sketchfab.com/models/5edcb6c940dc4f858ef7eda87677c998" target="_blank" rel="noopener">Short pant design</a> — PrathamAhuja.
-          Sketchfab, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; simplified and recolored.</p>
+          Sketchfab, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; simplified and recolored.
+          Planet textures in the intro — <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0, resized.</p>
       </details>
     </div>
 

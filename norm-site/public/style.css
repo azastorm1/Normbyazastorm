@@ -495,14 +495,57 @@ footer{border-top:1px solid var(--line);padding:34px 0;background:rgba(255,255,2
 .modal-card .num b{font-size:20px;letter-spacing:.04em}
 .modal-card .x{position:absolute;top:14px;right:14px}
 
-/* ---------- intro ---------- */
-#intro{position:fixed;inset:0;z-index:200;background:#000;display:grid;place-items:center;overflow:hidden}
-#intro.done{opacity:0;pointer-events:none;transition:opacity .7s}
-#introCanvas{width:100%;height:100%;display:block}
-.intro-ui{position:absolute;bottom:26px;right:26px;display:flex;gap:10px;z-index:2}
-.intro-ui button{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#cfd1d8;
-  border-radius:99px;padding:9px 16px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;backdrop-filter:blur(8px)}
-.intro-ui button:hover{background:rgba(255,255,255,.14);color:#fff}
+/* ---------- заставка: цифровой глаз → космос → звезда → NORM (intro.js + intro3d.js) ---------- */
+html.intro-on,html.intro-on body{overflow:hidden;overscroll-behavior:none}
+#intro{position:fixed;inset:0;z-index:200;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#intro.out{opacity:0;pointer-events:none;transition:opacity 1.5s ease}
+#intro.out-fast{opacity:0;pointer-events:none;transition:opacity .6s ease}
+#introCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.3s ease}
+#intro.ready #introCanvas{opacity:1}
+/* пока грузится 3D — тёплая пульсирующая точка */
+.intro-load{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#ffe2ad;
+  box-shadow:0 0 16px 6px rgba(255,186,90,.55);animation:ilPulse 1.5s ease-in-out infinite}
+#intro.ready .intro-load,#intro.lite .intro-load{display:none}
+@keyframes ilPulse{0%,100%{transform:scale(.7);opacity:.55}50%{transform:scale(1.25);opacity:1}}
+/* подсказка: колесо мыши или два пальца */
+.intro-hint{position:absolute;left:0;right:0;bottom:max(10vh,66px);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;pointer-events:none;
+  opacity:0;transform:translateY(10px);transition:opacity 1s ease .8s,transform 1s ease .8s}
+#intro.ready .intro-hint{opacity:1;transform:none}
+#intro.moving .intro-hint,#intro.lite .intro-hint{opacity:0;transform:translateY(-8px);transition:opacity .5s ease,transform .5s ease}
+.ih-txt{font:800 11.5px/1.6 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(255,234,196,.88);
+  text-shadow:0 0 18px rgba(255,170,60,.5);padding:0 26px;max-width:540px}
+.ih-mouse,.ih-pinch{display:none}
+.intro-hint.wheel .ih-mouse{display:block;width:22px;height:34px;border:1.5px solid rgba(255,226,172,.72);border-radius:12px;position:relative;box-shadow:0 0 18px rgba(255,170,60,.25)}
+.ih-mouse::after{content:"";position:absolute;left:50%;top:6px;width:2px;height:7px;margin-left:-1px;border-radius:2px;background:#ffd38a;animation:ihWheel 1.6s ease-in-out infinite}
+.intro-hint.touch .ih-pinch{display:block;width:76px;height:34px;position:relative}
+.ih-pinch i{position:absolute;top:9px;left:31px;width:14px;height:14px;border-radius:50%;border:1.5px solid rgba(255,226,172,.85);background:rgba(255,200,110,.2);box-shadow:0 0 12px rgba(255,180,80,.45)}
+.ih-pinch i:first-child{animation:ihPinchL 1.9s ease-in-out infinite}
+.ih-pinch i:last-child{animation:ihPinchR 1.9s ease-in-out infinite}
+@keyframes ihWheel{0%{transform:translateY(0);opacity:1}70%{transform:translateY(10px);opacity:0}100%{transform:translateY(10px);opacity:0}}
+@keyframes ihPinchL{0%,12%{transform:translateX(-4px)}55%,78%{transform:translateX(-27px)}100%{transform:translateX(-4px)}}
+@keyframes ihPinchR{0%,12%{transform:translateX(4px)}55%,78%{transform:translateX(27px)}100%{transform:translateX(4px)}}
+/* полоска пути */
+.intro-prog{position:absolute;left:50%;bottom:max(4.5vh,28px);width:min(200px,46vw);height:2px;transform:translateX(-50%);background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden;
+  opacity:0;transition:opacity .8s ease .8s;pointer-events:none}
+#intro.ready .intro-prog{opacity:1}
+#intro.lite .intro-prog{display:none}
+.intro-prog i{position:absolute;inset:0;background:linear-gradient(90deg,#9c5a17,#ffd38a 70%,#fff4dc);transform-origin:0 50%;transform:scaleX(0)}
+#skipIntro{position:absolute;z-index:3;top:max(20px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,220,160,.24);color:rgba(255,236,204,.86);border-radius:99px;padding:10px 17px;font:800 10.5px/1 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:.24em;text-transform:uppercase;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s,color .2s,border-color .2s;touch-action:manipulation}
+#skipIntro:hover,#skipIntro:focus-visible{background:rgba(255,210,140,.14);color:#fff;border-color:rgba(255,220,160,.55);outline:none}
+/* без WebGL: звезда вспыхивает и превращается в NORM */
+.intro-lite{display:none;position:absolute;inset:0;place-items:center}
+#intro.lite .intro-lite{display:grid}
+.il-star{position:absolute;left:50%;top:50%;width:60vmin;height:60vmin;margin:-30vmin 0 0 -30vmin;border-radius:50%;opacity:0;transform:scale(.04);
+  background:radial-gradient(circle,#fff 0,#fff6df 4%,rgba(255,214,140,.85) 9%,rgba(255,170,60,.35) 22%,rgba(255,140,40,.08) 45%,rgba(255,120,30,0) 70%);
+  animation:ilStar 2.6s ease-in forwards}
+@keyframes ilStar{0%{transform:scale(.04);opacity:0}30%{transform:scale(.14);opacity:1}75%{transform:scale(1.7);opacity:1}100%{transform:scale(3.4);opacity:0}}
+.il-logo{position:relative;font:700 clamp(52px,15vw,190px)/1 Unbounded,Manrope,sans-serif;letter-spacing:.06em;padding-left:.06em;
+  background:linear-gradient(180deg,#fffaf0 0%,#ffe6ad 26%,#dba348 49%,#9d6519 52%,#f3c870 72%,#fff0cc 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  opacity:0;animation:ilLogo 1.5s cubic-bezier(.2,.7,.2,1) 1.9s forwards}
+@keyframes ilLogo{0%{opacity:0;letter-spacing:.45em;filter:blur(16px) drop-shadow(0 0 30px rgba(255,190,90,.9))}100%{opacity:1;letter-spacing:.06em;filter:blur(0) drop-shadow(0 0 22px rgba(255,190,90,.55))}}
+@media (prefers-reduced-motion:reduce){.ih-mouse::after,.ih-pinch i,.intro-load{animation:none}}
 
 /* ---------- product modal ---------- */
 .pm{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}

@@ -660,6 +660,6 @@ http.createServer((req, res) => {
   if (p === '/' ) p = '/index.html'; else if (p === '/admin' || p === '/admin/') p = '/admin.html';
   const f = path.join(PUB, path.normalize(p));
   if (!f.startsWith(PUB + path.sep)) { res.writeHead(403, SEC); return res.end(); }
-  // 3D-модели и библиотеки большие и меняются редко (при обновлении меняем ?v= в builder3d.js) — кэшируем на неделю
-  serveFile(res, f, /^\/(models|vendor|prints)\//.test(p) ? 'public, max-age=604800' : 'no-cache');
+  // 3D-модели, библиотеки, принты и текстуры заставки большие и меняются редко (при обновлении меняем ?v=) — кэшируем на неделю
+  serveFile(res, f, /^\/(models|vendor|prints|space)\//.test(p) ? 'public, max-age=604800' : 'no-cache');
 }).listen(PORT, () => console.log('Norm by Azastorm: http://localhost:' + PORT + '  (админка: /admin)'));

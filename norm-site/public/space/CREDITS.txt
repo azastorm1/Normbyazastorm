@@ -1,0 +1,10 @@
+Planet textures used in the Norm by Azastorm intro (digital eye → space → star → NORM).
+
+Source: Solar System Scope — https://www.solarsystemscope.com/textures/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+http://creativecommons.org/licenses/by/4.0/
+
+Changes made: resized (512–2048 px wide) and re-encoded as WebP.
+
+sun.webp, mercury.webp, venus.webp, earth.webp, earth-clouds.webp, moon.webp,
+mars.webp, jupiter.webp, saturn.webp, saturn-ring.webp, uranus.webp, neptune.webp
