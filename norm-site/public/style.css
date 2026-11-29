@@ -29,6 +29,12 @@ p{margin:0 0 1em}
 .kicker{text-transform:uppercase;letter-spacing:.28em;font-size:12px;color:var(--acid);margin-bottom:18px}
 .muted{color:var(--dim);font-size:13px}
 .note{color:var(--dim);font-size:13px;margin:8px 0 0}
+/* ссылка на страницу «Вешалка» в разделе магазина */
+.rail-cta{display:inline-flex;align-items:center;gap:10px;margin:2px 0 6px;padding:10px 18px 10px 14px;border-radius:99px;border:1px solid var(--line);background:var(--glass);font-weight:800;font-size:14px;transition:background .2s,transform .2s}
+.rail-cta:hover{background:var(--glass2);transform:translateY(-1px)}
+.rail-cta svg{width:26px;height:20px;fill:none;stroke:var(--acid);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rail-cta i{font-style:normal;color:var(--acid);transition:transform .2s}
+.rail-cta:hover i{transform:translateX(3px)}
 
 /* ---------- header ---------- */
 header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px;

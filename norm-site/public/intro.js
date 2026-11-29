@@ -14,6 +14,10 @@
   }
   var seen = false;
   try { seen = sessionStorage.getItem('normIntro') === '1'; } catch (e) {}
+  // переход со страницы «Вешалка» в корзину, к вещи или в раздел (#shop, #builder) — сразу на место, без заставки
+  var inside = false;
+  try { inside = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+  if (/[?&](cart|p)=/.test(location.search) || (inside && location.hash)) { seen = true; try { sessionStorage.setItem('normIntro', '1'); } catch (e) {} }
   if (seen) { intro.remove(); startSite(); return; }
 
   // язык — как у сайта (app.js): сохранённый или язык браузера

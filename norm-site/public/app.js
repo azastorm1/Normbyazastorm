@@ -44,10 +44,24 @@
       renderCollection();
       renderSocials();
       updateCartUI();
+      deepLink();
     }).catch(function (e) {
       console.error('LOAD FAIL', e && e.message, e && e.stack);
       var box = $('shopGrid'); if (box) box.innerHTML = '<p class="sub">Не удалось загрузить данные. Обновите страницу.</p>';
     });
+  }
+
+  // ссылки со страницы «Вешалка»: /?cart=1 — открыть корзину, /?p=ID — открыть вещь в магазине
+  function deepLink() {
+    var q = new URLSearchParams(location.search), changed = false;
+    if (q.has('cart')) { q.delete('cart'); changed = true; openCart(); }
+    var pid = q.get('p');
+    if (pid) {
+      q.delete('p'); changed = true;
+      var p = PRODUCTS.filter(function (x) { return x.id === pid; })[0];
+      if (p) { var sh = $('shop'); if (sh) sh.scrollIntoView({ behavior: 'instant' }); openProduct(p); }
+    }
+    if (changed) try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) {}
   }
 
   function colors() { return (DATA && DATA.settings.colors) || [{ id: 'navy', hex: '#16213a', ru: 'Тёмно-синяя' }]; }

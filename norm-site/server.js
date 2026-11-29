@@ -720,5 +720,6 @@ http.createServer((req, res) => {
   const f = path.join(PUB, path.normalize(p));
   if (!f.startsWith(PUB + path.sep)) { res.writeHead(403, SEC); return res.end(); }
   // 3D-модели, библиотеки, принты и текстуры заставки большие и меняются редко (при обновлении меняем ?v=) — кэшируем на неделю
-  serveFile(res, f, /^\/(models|vendor|prints|space)\//.test(p) ? 'public, max-age=604800' : 'no-cache');
+  // rail/ — вырезанные вещи для «Вешалки»: в manifest.json ссылки с ?v=<хэш>, так что новая версия картинки получит новый адрес
+  serveFile(res, f, /^\/(models|vendor|prints|space|rail)\//.test(p) && p !== '/rail/manifest.json' ? 'public, max-age=604800' : 'no-cache');
 }).listen(PORT, () => console.log('Norm by Azastorm: http://localhost:' + PORT + '  (админка: /admin)'));

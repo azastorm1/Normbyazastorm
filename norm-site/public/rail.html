@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Вешалка — Norm by Azastorm</title>
+<meta name="description" content="Вещи Norm by Azastorm на вешалке: худи, футболки, поло, шорты, штаны и кепки. Поверни, выбери размер и добавь в корзину.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/rail.css">
+</head>
+<body>
+<header class="rh">
+  <a class="logo" href="/"><span>Norm</span><small>by Azastorm</small></a>
+  <nav class="rnav">
+    <a href="/#shop" data-i18n="nav_shop"></a>
+    <a href="/rail.html" class="on" aria-current="page" data-i18n="nav_rail"></a>
+    <a href="/#builder" data-i18n="nav_build"></a>
+  </nav>
+  <div class="rh-right">
+    <span class="lang" id="lang"><button type="button" data-l="ru">RU</button><button type="button" data-l="uz">UZ</button><button type="button" data-l="en">EN</button></span>
+    <a class="cartbtn" id="cartBtn" href="/?cart=1"><span aria-hidden="true">🛒</span> <b id="cartCount">0</b></a>
+  </div>
+</header>
+
+<main>
+  <section class="rail-hero">
+    <div class="kicker" data-i18n="rail_kicker"></div>
+    <h1><span data-i18n="rail_t1"></span> <mark data-i18n="rail_t2"></mark></h1>
+    <p class="sub" id="railSub"></p>
+    <div class="cats" id="cats" role="tablist"></div>
+  </section>
+
+  <section class="showroom" id="showroom">
+    <div class="wall" aria-hidden="true"></div>
+    <div class="floor" aria-hidden="true"></div>
+    <svg class="rod" id="rod" aria-hidden="true"></svg>
+    <div class="scroller" id="scroller"><div class="track" id="track"></div></div>
+    <p class="loading" id="loading">…</p>
+  </section>
+
+  <div class="now">
+    <div class="now-name" id="nowName"></div>
+    <div class="now-meta"><b id="nowPrice"></b><span id="nowHint"></span></div>
+    <div class="dots" id="dots"></div>
+  </div>
+</main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sName">
+    <button class="s-x" id="sClose" type="button" aria-label="✕">✕</button>
+    <div class="s-stage" id="sStage">
+      <svg class="s-rod" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M-10 9 Q200 13 410 9"/></svg>
+      <div class="s-hang" id="sHang"></div>
+      <button class="s-nav s-prev" id="sPrev" type="button" aria-label="←">←</button>
+      <button class="s-nav s-next" id="sNext" type="button" aria-label="→">→</button>
+    </div>
+    <div class="s-info">
+      <div class="s-idx" id="sIdx"></div>
+      <h2 id="sName"></h2>
+      <div class="s-price" id="sPrice"></div>
+      <button class="s-turn" id="sTurn" type="button"><i aria-hidden="true">⟲</i> <span data-i18n="rail_turn"></span></button>
+      <div class="s-lbl" data-i18n="sizes_l"></div>
+      <div class="s-sizes" id="sSizes"></div>
+      <button class="s-add" id="sAdd" type="button"></button>
+      <a class="s-shop" id="sShop" href="/" data-i18n="rail_in_shop"></a>
+      <p class="s-desc" id="sDesc"></p>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/i18n.js"></script>
+<script src="/rail.js"></script>
+</body>
+</html>
