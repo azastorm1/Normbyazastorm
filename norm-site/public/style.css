@@ -125,20 +125,6 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .hero-copy h1{background:linear-gradient(180deg,#fff,#b9bcc7);-webkit-background-clip:text;background-clip:text;color:transparent}
 .lead{color:#c3c5cf;max-width:48ch;font-size:clamp(15px,1.35vw,18px)}
 .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 10px}
-.hero-eye{margin-top:34px;max-width:330px}
-.eye-card{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 30px 60px -24px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.04) inset,0 0 60px -10px rgba(255,170,90,.35);
-  background:#08080a;animation:eyeFloat 9s ease-in-out infinite}
-.eye-card img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover}
-.eye-card.gl-on img{opacity:0}
-.eye-gl{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0;transition:opacity .6s ease}
-.eye-gl.on{opacity:1}
-.eye-card::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(120% 90% at 50% 45%,transparent 30%,rgba(0,0,0,.55) 100%)}
-.eye-cap{position:absolute;left:12px;bottom:10px;font:800 9.5px/1 "Inter",sans-serif;letter-spacing:.22em;
-  color:rgba(255,255,255,.72);z-index:2;text-shadow:0 1px 6px #000}
-@keyframes eyeFloat{0%,100%{transform:translateY(0) rotate(-.25deg)}50%{transform:translateY(-8px) rotate(.25deg)}}
-@media (prefers-reduced-motion:reduce){.eye-card{animation:none}}
 .quiz{padding:clamp(22px,2.6vw,32px);align-self:start}
 .quiz h2{font-size:20px;margin-bottom:18px}
 .qstep{margin-bottom:18px}

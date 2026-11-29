@@ -1111,17 +1111,6 @@
       }).catch(function () { $('trkRes').textContent = T('err_net'); });
   });
 
-  // ---------------- повтор интро по клику на глаз ----------------
-  var eyeCard = document.querySelector('.eye-card');
-  if (eyeCard) {
-    eyeCard.style.cursor = 'pointer';
-    eyeCard.title = 'Показать интро заново';
-    eyeCard.addEventListener('click', function () {
-      try { sessionStorage.removeItem('normIntro'); } catch (e) {}
-      location.reload();
-    });
-  }
-
   // ---------------- старт ----------------
   applyLang();
   load();
