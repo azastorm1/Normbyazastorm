@@ -199,7 +199,30 @@ seed.forEach((x, i) => {
   if (COLOR_NAME[p.color] && p.desc && p.desc.ru === seedDesc(x, p.color).ru) { p.color = x.color; p.desc = seedDesc(x, x.color); }
   migrated = true;
 });
+// ---- вторая сторона вещи: карточку в магазине поворачивают колесом мыши (на телефоне — свайпом) ----
+// Ключ — исходное фото коллекции. b — фото другой стороны; f — новое основное фото (коллажи разрезаны на перед и спину).
+// Часть товаров — одна и та же вещь, снятая спереди и сзади: у них вторая сторона — фото соседнего товара.
+const SIDE = s => '/collection/sides/' + s + '.jpg', COLL = n => '/collection/n' + n + '.jpg';
+const SIDES = {
+  '02': { b: COLL('08') }, '08': { b: COLL('02') }, '04': { b: COLL('11') }, '11': { b: COLL('04') },
+  '15': { b: COLL('18') }, '18': { b: COLL('15') }, '16': { b: COLL('19') }, '19': { b: COLL('16') },
+  '22': { b: COLL('23') }, '23': { b: COLL('22') }, '24': { b: COLL('30') }, '30': { b: COLL('24') },
+  '27': { b: COLL('28') }, '28': { b: COLL('27') },
+  '03': { b: SIDE('n03-b') }, '05': { b: SIDE('n05-b') }, '06': { b: SIDE('n06-f') }, '07': { b: SIDE('n07-f') },
+  '12': { b: SIDE('n12-f') }, '17': { b: SIDE('n17-b') }, '20': { b: SIDE('n20-b') }, '21': { b: SIDE('n21-b') },
+  '25': { f: SIDE('n25-f'), b: SIDE('n25-b') }, '26': { f: SIDE('n26-f'), b: SIDE('n26-b') }, '29': { f: SIDE('n29-f'), b: SIDE('n29-b') }
+};
+if (db.sidesV !== 1) {
+  db.products.forEach(p => {
+    const m = /^\/collection\/n(\d{2})\.jpg$/.exec(p.photo || ''), s = m && SIDES[m[1]];
+    if (!s || p.photo2) return;
+    if (s.f) p.photo = s.f;
+    p.photo2 = s.b;
+  });
+  db.sidesV = 1; migrated = true;
+}
 if (migrated) save();
+const PHOTO_RE = /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/collection\/sides\/n\d{2}-[fb]\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/;
 function cleanProduct(b, cur) {
   cur = cur || {};
   const n = b.name && typeof b.name === 'object' ? b.name : {};
@@ -216,7 +239,9 @@ function cleanProduct(b, cur) {
     available: b.available !== false,
     leadTime: str(b.leadTime, 60),
     desc: { ru: str(d.ru, 600), uz: str(d.uz, 600), en: str(d.en, 600) },
-    photo: typeof b.photo === 'string' && /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/.test(b.photo) ? b.photo : (cur.photo || ''),
+    photo: typeof b.photo === 'string' && PHOTO_RE.test(b.photo) ? b.photo : (cur.photo || ''),
+    // вторая сторона (необязательно): пустая строка — убрать
+    photo2: b.photo2 === '' ? '' : typeof b.photo2 === 'string' && PHOTO_RE.test(b.photo2) ? b.photo2 : (cur.photo2 || ''),
     createdAt: cur.createdAt || new Date().toISOString()
   };
   return out;
@@ -624,6 +649,8 @@ async function api(req, res, u) {
       const b = await readJson(req, 9e6);
       let prod = b.id ? db.products.find(x => x.id === b.id) : null;
       if (b.image) { const im = saveImage(b.image); if (!im) return json(res, 400, { error: 'image' }); b.photo = im.url; }
+      if (b.image2) { const im = saveImage(b.image2); if (!im) return json(res, 400, { error: 'image' }); b.photo2 = im.url; }
+      else if (b.noPhoto2) b.photo2 = '';
       if (!prod) { prod = cleanProduct(b, null); db.products.push(prod); }
       else { const merged = cleanProduct(Object.assign({}, prod, b), prod); Object.assign(prod, merged); }
       if (!prod.name.ru) prod.name.ru = 'Norm';

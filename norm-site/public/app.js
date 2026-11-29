@@ -494,12 +494,56 @@
     if (window.NormShop3D) window.NormShop3D.attach(grid); // 3D-карточки (shop3d.js)
   }
 
+  // ---------------- вещь с двух сторон: колесо мыши над фото (на телефоне — свайп вбок) поворачивает карточку ----------------
+  function flipHTML(p, alt) {
+    return '<div class="flip"><div class="face f1"><img loading="lazy" draggable="false" src="' + esc(p.photo) + '" alt="' + alt + '"></div>' +
+      '<div class="face f2"><img loading="lazy" draggable="false" src="' + esc(p.photo2) + '" alt="' + alt + '"></div></div>' +
+      '<span class="flip-hint" aria-hidden="true"><i>⟲</i>' + esc(T('flip_hint')) + '</span>';
+  }
+  // host — блок с фото; card — карточка (ей ставится «уже поворачивали»); clickTurns — клик по фото тоже поворачивает
+  function bindFlip(host, card, clickTurns) {
+    var flip = host.querySelector('.flip'); if (!flip) return;
+    host.classList.add('flip-host'); host.title = T('flip_tip');
+    var angle = 0, acc = 0, lastWheel = 0, lock = 0, sx = 0, sy = 0, down = false, swiped = false;
+    function turn(dir) {
+      angle += dir * 180; flip.style.transform = 'rotateY(' + angle + 'deg)';
+      host.classList.toggle('flipped', Math.abs(Math.round(angle / 180)) % 2 === 1);
+      (card || host).classList.add('turned');
+    }
+    host.addEventListener('wheel', function (e) {
+      if (e.ctrlKey) return; // жест масштаба на тачпаде
+      var d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX; if (!d) return;
+      e.preventDefault();
+      if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 400;
+      var now = performance.now();
+      if (now - lastWheel > 220) acc = 0;
+      lastWheel = now; acc += d;
+      // один щелчок колеса — один поворот; тачпад накапливает мелкие сдвиги
+      if (Math.abs(acc) >= 50 && now >= lock) { turn(acc > 0 ? 1 : -1); acc = 0; lock = now + 420; }
+    }, { passive: false });
+    host.addEventListener('pointerdown', function (e) { if (e.button) return; down = true; swiped = false; sx = e.clientX; sy = e.clientY; });
+    host.addEventListener('pointermove', function (e) {
+      if (!down || swiped) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.3) { swiped = true; turn(dx > 0 ? 1 : -1); }
+    });
+    var up = function () { down = false; };
+    host.addEventListener('pointerup', up); host.addEventListener('pointercancel', up); host.addEventListener('pointerleave', up);
+    host.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    // после свайпа клик не открывает товар; в окне товара клик по фото поворачивает его
+    host.addEventListener('click', function (e) {
+      if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; return; }
+      if (clickTurns) { e.stopPropagation(); turn(1); }
+    }, true);
+  }
+
   function productCard(p) {
     var el = document.createElement('article');
-    var out = p.available === false, shoe = p.category === 'sneakers';
-    el.className = 'pcard' + (shoe ? ' shoe' : '');
+    var out = p.available === false, shoe = p.category === 'sneakers', two = !!p.photo2;
+    var alt = esc((p.brand ? p.brand + ' ' : '') + L(p.name));
+    el.className = 'pcard' + (shoe ? ' shoe' : '') + (two ? ' two' : '');
     el.dataset.pid = p.id;
-    el.innerHTML = '<div class="ph"><img loading="lazy" src="' + esc(p.photo) + '" alt="' + esc((p.brand ? p.brand + ' ' : '') + L(p.name)) + '">' +
+    el.innerHTML = '<div class="ph">' + (two ? flipHTML(p, alt) : '<img loading="lazy" src="' + esc(p.photo) + '" alt="' + alt + '">') +
       (out ? '<span class="badge out">' + esc(T('out_stock')) + '</span>' : '') +
       (isPlaceholder(p) ? '<span class="soon">' + esc(T('photo_soon')) + '</span>' : '') + '</div>' +
       '<div class="info">' + (shoe && p.brand ? '<div class="brand">' + esc(p.brand) + '</div>' : '') +
@@ -507,12 +551,13 @@
       '<div class="sz">' + esc(shoe ? T('shoe_size') : catName(p.category)) + ' · ' + esc((p.sizes || []).join(' ')) + '</div>' +
       '<div class="ld">' + (p.leadTime ? esc(T('lead')) + ': ' + esc(p.leadTime) : '') + '</div></div>';
     el.addEventListener('click', function () { openProduct(p); });
+    if (two) bindFlip(el.querySelector('.ph'), el, false);
     return el;
   }
 
   function openProduct(p) {
     var out = p.available === false;
-    $('pmBody').innerHTML = '<div class="pm"><div><img src="' + esc(p.photo) + '" alt=""></div><div>' +
+    $('pmBody').innerHTML = '<div class="pm"><div class="pm-ph">' + (p.photo2 ? flipHTML(p, '') : '<img src="' + esc(p.photo) + '" alt="">') + '</div><div>' +
       (p.brand ? '<div class="brand">' + esc(p.brand) + '</div>' : '') + '<h2 style="margin-bottom:6px">' + esc(L(p.name)) + '</h2>' +
       '<div class="muted">' + esc(catName(p.category)) + '</div>' +
       '<div class="pr">' + money(p.price) + '</div>' +
@@ -524,6 +569,7 @@
       '<button class="btn" id="pmAdd"' + (out ? ' disabled' : '') + '>' + esc(T('add_cart')) + '</button>' +
       '</div></div>';
     $('pmodal').hidden = false;
+    if (p.photo2) bindFlip($('pmBody').querySelector('.pm-ph'), null, true);
     var chosen = (p.sizes || [])[0] || '';
     var row = $('pmSizes');
     if (row) {

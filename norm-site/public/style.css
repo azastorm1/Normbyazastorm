@@ -249,6 +249,20 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .pl-back span{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--acid);font-weight:800}
 .pl-back b{font-size:22px;line-height:1.1}
 .pl-back i{font-style:normal;font-size:9.5px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase;margin-top:10px}
+/* вещь с двух сторон: колесо мыши над фото (на телефоне — свайп вбок) поворачивает карточку */
+.flip-host{perspective:1200px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.flip{position:relative;transform-style:preserve-3d;transition:transform .75s cubic-bezier(.2,.8,.2,1)}
+.flip .face{-webkit-backface-visibility:hidden;backface-visibility:hidden;transform:translateZ(.1px);overflow:hidden}
+.flip .face.f2{position:absolute;inset:0;transform:rotateY(180deg) translateZ(.1px)}
+.flip .face img{display:block;pointer-events:none;-webkit-user-drag:none;-webkit-touch-callout:none}
+.flip-hint{position:absolute;right:10px;top:10px;z-index:2;display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.06em;
+  padding:4px 10px 4px 8px;border-radius:99px;background:rgba(11,12,16,.62);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  pointer-events:none;transition:opacity .3s}
+.flip-hint i{font-style:normal;font-size:13px;line-height:1;display:inline-block;transition:transform .75s cubic-bezier(.2,.8,.2,1)}
+.flip-host.flipped .flip-hint i{transform:rotate(-180deg)}
+.pcard.turned .flip-hint{opacity:.55}
+.pm-ph.flip-host{border-radius:22px;overflow:hidden;cursor:pointer}
+.pm-ph .flip-hint{right:14px;top:14px}
 .pcard .ph img{aspect-ratio:4/5;object-fit:cover;width:100%;transition:transform .6s}
 .pcard:hover .ph img{transform:scale(1.04)}
 .badge{position:absolute;top:12px;left:12px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;

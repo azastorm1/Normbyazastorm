@@ -129,7 +129,7 @@
     el.innerHTML = '<img src="' + esc(p.photo) + '" alt="">' +
       '<div class="pbody">' + (p.brand ? '<div class="muted small">' + esc(p.brand) + '</div>' : '') + '<b>' + esc((p.name && p.name.ru) || '—') + '</b>' +
       '<div class="muted">' + (p.price || 0) + ' сум · ' + esc((p.sizes || []).join(' ')) + '</div>' +
-      '<div class="muted small">' + (p.available === false ? 'нет в наличии' : 'в наличии') + (p.leadTime ? ' · ' + esc(p.leadTime) : '') + '</div>' +
+      '<div class="muted small">' + (p.available === false ? 'нет в наличии' : 'в наличии') + (p.leadTime ? ' · ' + esc(p.leadTime) : '') + (p.photo2 ? ' · ⟲ 2 стороны' : '') + '</div>' +
       '<div class="pops"><button class="mini edit">Изменить</button><button class="mini danger del">Удалить</button></div></div>';
     el.querySelector('.edit').addEventListener('click', function () { fillProduct(p); });
     el.querySelector('.del').addEventListener('click', function () {
@@ -148,6 +148,8 @@
     document.querySelectorAll('.pStyle').forEach(function (c) { c.checked = (p.styles || []).indexOf(c.value) >= 0; });
     $('pSizes').value = (p.sizes || []).join(', '); $('pLead').value = p.leadTime || '';
     $('pAvail').checked = p.available !== false; $('pDesc').value = (p.desc && p.desc.ru) || '';
+    $('pNo2').checked = false; $('pNo2Box').hidden = !p.photo2;
+    $('p2Info').innerHTML = p.photo2 ? 'Вторая сторона: <a href="' + esc(p.photo2) + '" target="_blank">открыть фото</a>' : 'Второй стороны пока нет';
     $('pCancel').hidden = false; $('pMsg').textContent = 'Редактирование: ' + ((p.name && p.name.ru) || '');
     $('pForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -157,11 +159,18 @@
     $('pSizes').placeholder = shoe ? '39, 40, 41, 42, 43, 44, 45' : 'S, M, L, XL';
     if (shoe && !$('pSizes').value.trim()) $('pSizes').value = '39, 40, 41, 42, 43, 44, 45';
   });
-  $('pCancel').addEventListener('click', function () { $('pForm').reset(); $('pId').value = ''; $('pCancel').hidden = true; $('pMsg').textContent = ''; });
+  function resetSide2() { delete $('pForm').dataset.img2; $('pNo2Box').hidden = true; $('p2Info').textContent = ''; }
+  $('pCancel').addEventListener('click', function () { $('pForm').reset(); $('pId').value = ''; $('pCancel').hidden = true; $('pMsg').textContent = ''; delete $('pForm').dataset.img; resetSide2(); });
   $('pFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
     var fr = new FileReader();
     fr.onload = function () { $('pForm').dataset.img = fr.result; $('pMsg').textContent = 'Фото выбрано'; };
+    fr.readAsDataURL(f);
+  });
+  $('pFile2').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () { $('pForm').dataset.img2 = fr.result; $('pNo2').checked = false; $('pMsg').textContent = 'Фото другой стороны выбрано'; };
     fr.readAsDataURL(f);
   });
   $('pForm').addEventListener('submit', function (e) {
@@ -179,13 +188,15 @@
       desc: { ru: $('pDesc').value.trim(), uz: '', en: '' }
     };
     if ($('pForm').dataset.img) body.image = $('pForm').dataset.img;
+    if ($('pForm').dataset.img2) body.image2 = $('pForm').dataset.img2;
+    else if ($('pNo2').checked) body.noPhoto2 = true;
     $('pMsg').textContent = 'Сохраняем…';
     api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
       if (!r.ok) { $('pMsg').textContent = 'Ошибка сохранения'; return; }
       var saved = r.d.product;
       var i = data.products.findIndex(function (x) { return x.id === saved.id; });
       if (i >= 0) data.products[i] = saved; else data.products.push(saved);
-      $('pForm').reset(); $('pId').value = ''; $('pCancel').hidden = true; delete $('pForm').dataset.img;
+      $('pForm').reset(); $('pId').value = ''; $('pCancel').hidden = true; delete $('pForm').dataset.img; resetSide2();
       $('pMsg').textContent = 'Сохранено';
       renderProducts();
     });

@@ -80,6 +80,11 @@
           <label class="chk"><input type="checkbox" id="pAvail" checked> В наличии</label>
           <label>Описание (рус)<input id="pDesc" maxlength="600"></label>
         </div>
+        <div class="grid3">
+          <label>Фото другой стороны (сзади) — карточка будет поворачиваться<input type="file" id="pFile2" accept="image/*"></label>
+          <label class="chk" id="pNo2Box" hidden><input type="checkbox" id="pNo2"> Убрать вторую сторону</label>
+          <span class="muted small" id="p2Info"></span>
+        </div>
         <div><button class="btn">Сохранить товар</button> <button type="button" class="btn ghost" id="pCancel" hidden>Отмена</button> <span id="pMsg" class="muted"></span></div>
       </form>
       <div class="cards" id="pList"></div>
