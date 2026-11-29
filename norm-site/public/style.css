@@ -71,8 +71,6 @@ header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:26px
 .auth-opt:hover{background:var(--glass2);transform:translateY(-1px)}
 .auth-opt .ic{width:22px;height:22px;display:grid;place-items:center;flex:none}
 .auth-opt .ic svg{width:20px;height:20px}
-.auth-opt.apple{background:var(--ink);color:#0b0c10;border-color:transparent}
-.auth-opt.apple .arr{color:#0b0c10}
 .auth-opt .arr{margin-left:auto;color:var(--dim)}
 .auth-or{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:11.5px;text-transform:uppercase;letter-spacing:.14em;margin:18px 0}
 .auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}

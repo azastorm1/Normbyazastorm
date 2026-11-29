@@ -341,8 +341,7 @@ const ip = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress ||
 // Сессия — подписанная cookie «nu» (переживает перезапуск сервера). Пароли — scrypt с солью.
 const USER_KEY = sha('norm-user-session:' + (process.env.SESSION_SECRET || ADMIN_PASSWORD));
 const GOOGLE_ID = process.env.GOOGLE_CLIENT_ID || '', GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
-const APPLE_ID = process.env.APPLE_CLIENT_ID || '', APPLE_TEAM = process.env.APPLE_TEAM_ID || '', APPLE_KEY_ID = process.env.APPLE_KEY_ID || '', APPLE_KEY = (process.env.APPLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
-const PROVIDERS = { google: !!(GOOGLE_ID && GOOGLE_SECRET), apple: !!(APPLE_ID && APPLE_TEAM && APPLE_KEY_ID && APPLE_KEY) };
+const PROVIDERS = { google: !!(GOOGLE_ID && GOOGLE_SECRET) }; // вход через Apple владелец попросил убрать (29.11.2026)
 const b64u = b => Buffer.from(b).toString('base64url');
 const hmacU = s => crypto.createHmac('sha256', USER_KEY).update(s).digest('base64url');
 function userToken(id) { const p = b64u(JSON.stringify({ u: id, e: Date.now() + 30 * 864e5 })); return p + '.' + hmacU(p); }
@@ -355,7 +354,7 @@ function currentUser(req) {
   return db.users.find(x => x.id === d.u) || null;
 }
 const userCookie = (v, age) => 'nu=' + v + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + age + (SECURE ? '; Secure' : '');
-const pubUser = u => u && { name: u.name, email: u.email || '', phone: u.phone || '', via: u.google ? 'google' : u.apple ? 'apple' : u.email ? 'email' : 'phone' };
+const pubUser = u => u && { name: u.name, email: u.email || '', phone: u.phone || '', via: u.google ? 'google' : u.email ? 'email' : 'phone' };
 const scryptP = (pw, salt) => new Promise((ok, no) => crypto.scrypt(String(pw), salt, 32, (e, k) => e ? no(e) : ok(k)));
 async function hashPass(pw) { const salt = crypto.randomBytes(16); return salt.toString('hex') + ':' + (await scryptP(pw, salt)).toString('hex'); }
 async function checkPass(pw, stored) {
@@ -378,22 +377,8 @@ function baseUrl(req) {
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
   return proto + '://' + String(req.headers.host || 'localhost');
 }
-function readForm(req, limit) {
-  return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > limit) { reject({ code: 413, msg: 'Too large' }); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
-    req.on('error', () => reject({ code: 400, msg: 'Error' }));
-  });
-}
-// payload id_token, полученного напрямую от Google/Apple по HTTPS (подпись не перепроверяем — токен пришёл не от браузера)
+// payload id_token, полученного напрямую от Google по HTTPS (подпись не перепроверяем — токен пришёл не от браузера)
 function jwtPayload(t) { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString('utf8')); } catch (e) { return null; } }
-function appleSecret() {
-  const now = Math.floor(Date.now() / 1000);
-  const h = b64u(JSON.stringify({ alg: 'ES256', kid: APPLE_KEY_ID })), p = b64u(JSON.stringify({ iss: APPLE_TEAM, iat: now, exp: now + 300, aud: 'https://appleid.apple.com', sub: APPLE_ID }));
-  const sig = crypto.sign('sha256', Buffer.from(h + '.' + p), { key: crypto.createPrivateKey(APPLE_KEY), dsaEncoding: 'ieee-p1363' });
-  return h + '.' + p + '.' + b64u(sig);
-}
 async function tokenRequest(url, params) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params), signal: AbortSignal.timeout(10000) });
   const d = await r.json().catch(() => ({}));
@@ -606,25 +591,6 @@ async function api(req, res, u) {
         if (!t || !t.sub || t.aud !== GOOGLE_ID || !/^(https:\/\/)?accounts\.google\.com$/.test(t.iss || '')) throw new Error('claims');
         return socialLogin(res, 'google', String(t.sub), t.email_verified ? t.email : '', t.name);
       } catch (e) { console.error('google login', e.message); return redirect(res, '/?auth=fail'); }
-    }
-
-    // Apple: https://developer.apple.com/documentation/sign_in_with_apple/sign_in_with_apple_rest_api
-    if (m === 'GET' && p === '/api/auth/apple') {
-      if (!PROVIDERS.apple) return redirect(res, '/?auth=soon');
-      const st = crypto.randomBytes(16).toString('hex');
-      const q = new URLSearchParams({ client_id: APPLE_ID, redirect_uri: baseUrl(req) + '/api/auth/apple/callback', response_type: 'code', response_mode: 'form_post', scope: 'name email', state: st });
-      // Apple возвращает POST с другого сайта — cookie должна быть SameSite=None
-      return redirect(res, 'https://appleid.apple.com/auth/authorize?' + q, ['oas=' + st + '; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=600']);
-    }
-    if (m === 'POST' && p === '/api/auth/apple/callback') {
-      const f = await readForm(req, 20000), st = f.get('state') || '', code = f.get('code') || '';
-      if (!PROVIDERS.apple || !code || !st || st !== cookie(req, 'oas')) return redirect(res, '/?auth=fail');
-      try {
-        const t = await tokenRequest('https://appleid.apple.com/auth/token', { client_id: APPLE_ID, client_secret: appleSecret(), code, grant_type: 'authorization_code', redirect_uri: baseUrl(req) + '/api/auth/apple/callback' });
-        if (!t || !t.sub || t.aud !== APPLE_ID || t.iss !== 'https://appleid.apple.com') throw new Error('claims');
-        let name = ''; try { const nu = JSON.parse(f.get('user') || '{}').name || {}; name = [nu.firstName, nu.lastName].filter(Boolean).join(' '); } catch (e) {}
-        return socialLogin(res, 'apple', String(t.sub), t.email || '', name);
-      } catch (e) { console.error('apple login', e.message); return redirect(res, '/?auth=fail'); }
     }
 
     if (m === 'POST' && p === '/api/admin/login') {
