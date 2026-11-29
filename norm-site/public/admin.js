@@ -76,7 +76,7 @@
             (it.preview ? '<img src="' + esc(it.preview) + '" alt="">' : '') +
             '<div><b>' + esc(CATS[c.item] || c.item || '') + '</b>' +
             '<div class="muted">' + esc(c.mode === 'ready' ? (c.productName || 'товар') : (c.text || c.mode || '')) +
-            (c.color ? ' · ' + esc(c.color) : '') + (c.size ? ' · ' + esc(c.size) : '') + '</div>' +
+            (c.color && c.mode !== 'ready' ? ' · ' + esc(c.color) : '') + (c.size ? ' · ' + esc(c.size) : '') + '</div>' +
             ((c.layers && c.layers.length) ? '<div class="muted small">' + c.layers.map(function (l) { return (l.side === 'back' ? 'сзади' : 'спереди') + ':' + esc(l.t); }).join(' · ') + '</div>' : '') +
             '<div class="muted">' + (it.qty || 1) + ' шт · ' + (it.price || 0) + ' сум</div></div>' +
             (it.photo ? '<a href="' + esc(it.photo) + '" target="_blank">фото</a>' : '') +
@@ -90,7 +90,11 @@
         '<button class="mini save">Сохранить</button><button class="mini danger del">Удалить</button></div>';
 
       el.querySelector('[data-st]').addEventListener('change', function () {
-        api('/api/admin/orders/' + o.id, { method: 'PATCH', body: JSON.stringify({ status: this.value }) }).then(function () { o.status = this.value; });
+        var sel = this, st = sel.value, prev = o.status;
+        api('/api/admin/orders/' + o.id, { method: 'PATCH', body: JSON.stringify({ status: st }) }).then(function (r) {
+          if (r.ok) { o.status = st; renderOrders(); }
+          else { sel.value = prev; alert(r.status === 401 ? 'Сессия истекла — войдите заново' : 'Не удалось сменить статус'); if (r.status === 401) location.reload(); }
+        }).catch(function () { sel.value = prev; alert('Нет связи с сервером'); });
       });
       el.querySelector('.save').addEventListener('click', function () {
         var body = { leadTime: el.querySelector('.lead').value, deadline: el.querySelector('.dead').value, note: el.querySelector('.note').value };
