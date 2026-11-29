@@ -315,42 +315,7 @@
     })(t0);
   }
 
-  // ---------- глаз на главной: зрачок следит за курсором, иногда моргает ----------
-  function initEye() {
-    var card = document.querySelector('.eye-card'); if (!card || reduce) return;
-    var live = document.createElement('div'); live.className = 'eye-live'; live.setAttribute('aria-hidden', 'true');
-    live.innerHTML = '<div class="eye-open"><i class="eye-sclera"></i><i class="eye-iris"></i><i class="eye-lid"></i></div>';
-    var img = card.querySelector('img'); card.insertBefore(live, img ? img.nextSibling : null);
-    var iris = live.querySelector('.eye-iris'), lid = live.querySelector('.eye-lid');
-    var tx = 0, ty = 0, x = 0, y = 0, lastMove = 0, on = true, raf = 0;
-    window.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'touch') return;
-      var r = iris.getBoundingClientRect(); if (!r.width) return;
-      var dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 320);
-      tx = dx / d * k; ty = dy / d * k; lastMove = performance.now();
-    }, { passive: true });
-    window.addEventListener('pointerdown', function (e) {
-      if (e.pointerType !== 'touch') return;
-      var r = iris.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1;
-      tx = dx / d; ty = dy / d; lastMove = performance.now();
-    }, { passive: true });
-    // без курсора — сам оглядывается
-    setInterval(function () { if (performance.now() - lastMove > 2600) { tx = rnd(-1, 1); ty = rnd(-.6, .6); } }, 1900);
-    function blink() {
-      if (on) lid.animate([{ transform: 'translateY(-100%)' }, { transform: 'translateY(0)', offset: .45 }, { transform: 'translateY(0)', offset: .55 }, { transform: 'translateY(-100%)' }], { duration: 230, easing: 'ease-in-out' });
-      setTimeout(blink, Math.random() < .2 ? 330 : rnd(2800, 6000));
-    }
-    setTimeout(blink, 1800);
-    function loop() {
-      x += (tx - x) * .12; y += (ty - y) * .12;
-      iris.style.transform = 'translate(' + (x * 13).toFixed(2) + '%,' + (y * 7).toFixed(2) + '%)';
-      raf = on ? requestAnimationFrame(loop) : 0;
-    }
-    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
-      on = es[0].isIntersecting; if (on && !raf) raf = requestAnimationFrame(loop);
-    }).observe(card);
-    raf = requestAnimationFrame(loop);
-  }
+  // (глаз на главной теперь рисует eye-card.js — тем же цифровым шейдером, что и заставка)
 
   // ---------- швы между разделами: строчка «прошивается» при прокрутке ----------
   function initSeams() {
@@ -370,7 +335,7 @@
     });
   }
 
-  function init() { initEye(); initSeams(); }
+  function init() { initSeams(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
   window.NormFX = {
