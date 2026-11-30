@@ -141,25 +141,25 @@ if (db.catalogFixV !== 1) {
 }
 // ---- прайс-лист бренда (ноябрь 2026, «не окончательные цены»; 29.11.2026: худи 300 000, зипка 350 000, поло 250 000) ----
 // цена за вещь по типу: готовые вещи коллекции и основа в конструкторе. 0 = «по запросу».
-const PRICE_LIST = { tee: 250000, polo: 250000, cap: 150000, shorts: 350000, joggers: 450000, hoodie: 300000 };
+const PRICE_LIST = { tee: 250000, polo: 250000, cap: 150000, shorts: 350000, joggers: 350000, hoodie: 300000 }; // 30.11.2026: джоггеры 350 000
 // зип-худи (на молнии) — отдельная цена; в магазине они во вкладке «Худи», узнаём по слову Zip в названии
 const ZIP_PRICE = 350000;
 const isZip = p => p.category === 'hoodie' && /\bzip\b/i.test((p.name && (p.name.en || p.name.ru)) || '');
 const listPrice = p => isZip(p) ? ZIP_PRICE : (PRICE_LIST[p.category] || 0);
 // комплекты: цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта.
-// Поло подешевело на 50 000 — комплекты с поло тоже на 50 000, чтобы скидка за комплект осталась прежней.
+// Поло подешевело на 50 000, джоггеры — на 100 000: комплекты с ними дешевле на столько же, чтобы скидка за комплект осталась прежней.
 const BUNDLES = [
-  { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 600000 }, { a: 'tee', b: 'cap', price: 350000 },
-  { a: 'tee', b: 'polo', price: 450000 }, { a: 'polo', b: 'shorts', price: 550000 }, { a: 'polo', b: 'joggers', price: 600000 },
-  { a: 'polo', b: 'cap', price: 350000 }, { a: 'shorts', b: 'joggers', price: 700000 }, { a: 'shorts', b: 'cap', price: 450000 },
-  { a: 'joggers', b: 'cap', price: 550000 }
+  { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 500000 }, { a: 'tee', b: 'cap', price: 350000 },
+  { a: 'tee', b: 'polo', price: 450000 }, { a: 'polo', b: 'shorts', price: 550000 }, { a: 'polo', b: 'joggers', price: 500000 },
+  { a: 'polo', b: 'cap', price: 350000 }, { a: 'shorts', b: 'joggers', price: 600000 }, { a: 'shorts', b: 'cap', price: 450000 },
+  { a: 'joggers', b: 'cap', price: 450000 }
 ];
 // один раз: цены из прайса всем вещам коллекции и в настройки (на Render база новая после каждого обновления — применяется каждый раз)
-if (db.pricesV !== 2) {
+if (db.pricesV !== 3) {
   db.settings.prices = Object.assign({ base: 0, print: 0, emb: 0, custom: 0 }, db.settings.prices, { items: Object.assign({}, PRICE_LIST) });
   db.settings.bundles = BUNDLES.map(x => Object.assign({}, x));
   db.products.forEach(p => { if (p.category !== 'sneakers' && listPrice(p) > 0) p.price = listPrice(p); });
-  db.pricesV = 2; migrated = true;
+  db.pricesV = 3; migrated = true;
 }
 // скидка за комплекты в заказе: units — список типов вещей (по штуке); выгодные пары подбираются первыми
 function bundleDiscount(units, s) {
@@ -506,7 +506,9 @@ async function api(req, res, u) {
         const ph = cfg.mode === 'photo' ? saveImage(it.photo || b.photo) : null;
         const rf = cfg.mode === 'ref' ? saveImage(it.refImage || b.refImage) : null;
         const qty = Math.max(1, Math.min(20, parseInt(it.qty, 10) || 1));
-        items.push({ config: cfg, preview: prev ? prev.url : '', photo: ph ? ph.url : '', refImg: rf ? rf.url : '', qty, price: priceOf(cfg, db.settings, db.designs) });
+        // у готовой вещи из магазина картинка заказа — фото товара из каталога (чтобы в админке было видно, что именно заказали)
+        const prod = cfg.mode === 'ready' && db.products.find(q => q.id === cfg.productId);
+        items.push({ config: cfg, preview: prev ? prev.url : (prod && prod.photo) || '', photo: ph ? ph.url : '', refImg: rf ? rf.url : '', qty, price: priceOf(cfg, db.settings, db.designs) });
       }
       if (!items.length) return json(res, 400, { error: 'empty' });
       r.push(now); rate.set(k, r);

@@ -72,11 +72,15 @@
         (o.customer.city ? ' · ' + esc(o.customer.city) : '') + (o.customer.comment ? '<div class="muted">' + esc(o.customer.comment) + '</div>' : '') + '</div>' +
         '<div class="oitems">' + items.map(function (it) {
           var c = it.config || {};
+          // картинка: снимок из конструктора или фото товара из каталога (у старых заказов ищем товар по id)
+          var prod = c.mode === 'ready' && (data.products || []).filter(function (p) { return p.id === c.productId; })[0];
+          var pic = it.preview || (prod && prod.photo) || '';
           return '<div class="oitem">' +
-            (it.preview ? '<img src="' + esc(it.preview) + '" alt="">' : '') +
+            (pic ? '<a class="opic" href="' + esc(pic) + '" target="_blank" title="Открыть фото"><img src="' + esc(pic) + '" alt=""></a>' : '<span class="opic none">нет фото</span>') +
             '<div><b>' + esc(CATS[c.item] || c.item || '') + '</b>' +
             '<div class="muted">' + esc(c.mode === 'ready' ? (c.productName || 'товар') : (c.text || c.mode || '')) +
-            (c.color && c.mode !== 'ready' ? ' · ' + esc(c.color) : '') + (c.size ? ' · ' + esc(c.size) : '') + '</div>' +
+            (c.color && c.mode !== 'ready' ? ' · ' + esc(c.color) : '') + (c.size ? ' · ' + esc(c.size) : '') +
+            (c.mode !== 'ready' && c.item === 'joggers' ? ' · ' + (c.cuff ? 'с манжетом' : 'без манжета') : '') + '</div>' +
             ((c.layers && c.layers.length) ? '<div class="muted small">' + c.layers.map(function (l) { return (l.side === 'back' ? 'сзади' : 'спереди') + ':' + esc(l.t); }).join(' · ') + '</div>' : '') +
             '<div class="muted">' + (it.qty || 1) + ' шт · ' + (it.price || 0) + ' сум</div></div>' +
             (it.photo ? '<a href="' + esc(it.photo) + '" target="_blank">фото</a>' : '') +

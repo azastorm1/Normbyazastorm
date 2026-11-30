@@ -23,7 +23,10 @@
   var touch = !!(window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches);
   var still2 = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   document.documentElement.classList.toggle('touch', touch);
-  var BASE = touch ? 38 : 52, K = 70, C = 5.2, PUSH = still2 ? 0 : (touch ? 0.1 : 0.22);
+  // как в магазине: все вещи висят боком (SIDE°), вещь под курсором (на телефоне — в центре) поворачивается к покупателю лишь немного (TURN°),
+  // соседние чуть раздвигаются (SPREAD px)
+  var SIDE = touch ? 70 : 75, TURN = touch ? 34 : 40, SPREAD = touch ? 40 : 64, K = 70, C = 5.2, PUSH = still2 ? 0 : (touch ? 0.1 : 0.22);
+  var hovA = touch ? 1 : 0;
 
   var show = $('showroom'), scroller = $('scroller'), track = $('track'), rod = $('rod');
   var DATA = null, MAN = {}, ALL = [], LIST = [], cat = '', G = [];
@@ -171,7 +174,7 @@
     SW = show.clientWidth; SH = show.clientHeight; S = SH / 600;
     ROD = 62 * S; SAG = Math.min(16, SW * 0.012) * S; FLOOR = SH * 0.845;
     var n = Math.max(1, LIST.length);
-    SP = touch ? Math.min(SW * 0.64, 330 * S) : clamp((SW - 140) / n, 172 * S, 262 * S);
+    SP = touch ? Math.min(SW * 0.46, 200 * S) : clamp((SW - 160) / n, 120 * S, 152 * S);
     PADL = touch ? (SW - SP) / 2 : Math.max(70, (SW - n * SP) / 2);
     CW = touch ? n * SP + (SW - SP) : Math.max(SW, n * SP + PADL * 2);
     track.style.width = CW + 'px';
@@ -187,7 +190,7 @@
       // в картинке вокруг вещи есть поля под «впечённую» тень — сдвигаем так, чтобы сама вещь встала на место
       if (m) { var k = h / gh; g.img.style.width = f1(m.w * k) + 'px'; g.img.style.height = ''; g.img.style.left = f1(-(m.gx || 0) * k) + 'px'; g.img.style.top = f1(g.drop - (m.gy || 0) * k) + 'px'; }
       else { g.img.style.width = f1(w) + 'px'; g.img.style.height = f1(h) + 'px'; g.img.style.left = '0'; g.img.style.top = f1(g.drop) + 'px'; }
-      g.T1 = g.o1 = g.zi = g.so = g.st = null; g.vis = null;
+      g.T1 = g.T2 = g.o1 = g.zi = g.so = g.st = null; g.vis = null;
       var hg = hanger(g.kind, w, h, g.hx, g.drop, S);
       [g.hb, g.hf].forEach(function (sv) { sv.setAttribute('width', f1(w)); sv.setAttribute('height', f1(g.drop + h)); });
       g.hb.innerHTML = hg.back; g.hf.innerHTML = hg.front;
@@ -224,6 +227,9 @@
       var tr = 'translate3d(' + f1(-pan) + 'px,0,0)'; if (tr !== trackT) { track.style.transform = tr; trackT = tr; }
     }
     var fv = (focus - prevFocus) / dt; prevFocus = focus;
+    // курсор над вешалкой — вещь под ним поворачивается; ушёл — все снова висят боком
+    var hT = touch || mouseIn ? 1 : 0; hovA += (hT - hovA) * Math.min(1, dt * 6);
+    if (Math.abs(hT - hovA) > 0.004) moving = true;
     var now = performance.now(), best = -1, bestD = 1e9, v0 = pan - SP, v1 = pan + SW + SP;
     // пишем в стили только у видимых вещей и только то, что изменилось — так кадры не тормозят
     for (var i = 0; i < G.length; i++) {
@@ -235,8 +241,9 @@
       }
       if (g.vis === false) g.el.style.visibility = g.sh.style.visibility = '';
       g.vis = true;
-      var a = Math.exp(-d * d * 1.15), tt = Math.min(1, ad); tt = tt * tt * (3 - 2 * tt);
-      var ry = -(d > 0 ? 1 : -1) * tt * BASE, z = a * 70 * S, sc = 1 + a * 0.035;
+      var a = Math.exp(-d * d * 2.2) * hovA;
+      var ry = -(SIDE + (TURN - SIDE) * a), z = a * 58 * S, sc = 1 + a * 0.03;
+      var shx = (d > 0 ? 1 : -1) * SPREAD * S * (1 - Math.exp(-ad * 2.5)) * hovA;   // соседи раздвигаются
       // качание на крючке: пружина + толчок, когда курсор (или свайп) проходит рядом
       g.v += (-K * g.sw - C * g.v - fv * a * PUSH) * dt; g.sw += g.v * dt;
       if (g.sw > 9) { g.sw = 9; g.v *= -0.3; } else if (g.sw < -9) { g.sw = -9; g.v *= -0.3; }
@@ -244,18 +251,20 @@
       var e = 1, op = 1;
       if (!g.ready) { e = 0; op = 0; }
       else if (g.t0) { var k2 = (now - g.t0) / 560; if (k2 < 1) { e = k2 < 0 ? 0 : easeOutBack(k2); op = clamp(k2 * 2.4, 0, 1); moving = true; } else g.t0 = 0; }
-      var y = rodY(g.cx - pan) + (1 - e) * -110 * S;
+      var y = rodY(g.cx + shx - pan) + (1 - e) * -110 * S;
       if (GL) {
         // 3D: отдаём позу вещи (точка крючка, поворот, качание) — ткань и картинку считает rail3d.js
-        GL.pose(i, g.cx - pan - SW / 2, SH / 2 - y, z, ry * RAD, -g.sw * RAD, sc, op, 100 - Math.round(ad * 10));
+        GL.pose(i, g.cx + shx - pan - SW / 2, SH / 2 - y, z, ry * RAD, -g.sw * RAD, sc, op, 100 - Math.round(ad * 10));
       } else {
-        var T1 = 'translate3d(0,' + f1(y) + 'px,0) perspective(' + PERS + 'px) translateZ(' + f1(z) + 'px) rotateY(' + ry.toFixed(1) + 'deg) rotateZ(' + g.sw.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
+        var T1 = 'translate3d(' + f1(shx) + 'px,' + f1(y) + 'px,0) perspective(' + PERS + 'px) translateZ(' + f1(z) + 'px) rotateY(' + ry.toFixed(1) + 'deg) rotateZ(' + g.sw.toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')';
         if (T1 !== g.T1) { g.hang.style.transform = T1; g.T1 = T1; }
+        var T2 = 'rotateY(' + (-ry).toFixed(0) + 'deg) rotate(6deg)';   // ценник смотрит на покупателя
+        if (T2 !== g.T2) { g.tag.style.transform = T2; g.T2 = T2; }
         var o1 = op.toFixed(2); if (o1 !== g.o1) { g.el.style.opacity = o1; g.o1 = o1; }
         var zi = 100 - Math.round(ad * 10); if (zi !== g.zi) { g.el.style.zIndex = zi; g.zi = zi; }
       }
       var so = ((0.4 + a * 0.25) * op).toFixed(2); if (so !== g.so) { g.sh.style.opacity = so; g.so = so; }
-      var st = 'translateX(' + Math.round(Math.sin(g.sw * Math.PI / 180) * (g.drop + g.h) * 0.8) + 'px) scaleX(' + (0.55 + 0.45 * Math.cos(ry * Math.PI / 180) + a * 0.08).toFixed(2) + ')';
+      var st = 'translateX(' + Math.round(shx + Math.sin(g.sw * Math.PI / 180) * (g.drop + g.h) * 0.8) + 'px) scaleX(' + (0.35 + 0.65 * Math.cos(ry * Math.PI / 180) + a * 0.08).toFixed(2) + ')';
       if (st !== g.st) { g.sh.style.transform = st; g.st = st; }
     }
     if (GL) {

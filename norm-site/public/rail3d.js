@@ -298,7 +298,10 @@ api.setItems = function (list, view) {
 api.pose = function (i, x, y, z, ry, rz, sc, op, rank) {
   const it = items[i]; if (!it) return;
   if (!it.visible) { it.visible = true; it.mesh.visible = it.shadow.visible = it.grp.visible = true; }
-  it.grp.position.set(x, y, z); it.grp.rotation.set(0, ry, rz); it.grp.scale.setScalar(sc); it.grp.updateMatrix(); it.grp.updateMatrixWorld(true);
+  // поправка на перспективу: вещь слева и справа от центра видна под одинаковым углом (иначе левые — «полоски», правые — почти анфас)
+  const yaw = ry + Math.atan2(-x, D) * 0.9;
+  it.tagPivot.rotation.y = -yaw;   // ценник висит на ниточке и смотрит на покупателя, даже когда вещь боком
+  it.grp.position.set(x, y, z); it.grp.rotation.set(0, yaw, rz); it.grp.scale.setScalar(sc); it.grp.updateMatrix(); it.grp.updateMatrixWorld(true);
   it.z = z; it.op = op; it.rank = rank; it.sc = sc;
 };
 api.hide = function (i) {

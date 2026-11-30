@@ -325,8 +325,44 @@ function init() {
     return { parts, printable: [crown], bottom: -0.4, shadowW: 3.6, view: { y: 0.7, dist: 11.5, el: 0.26 }, frontRot: 0.42 };
   }
 
+  // ---------- джоггеры без манжета ----------
+  // у модели манжета — часть общей ткани, поэтому «без манжета» = штанины ниже колена распрямляем:
+  // каждый срез штанины расширяем до ширины у колена (без сужения и резинки внизу), край остаётся открытым
+  function straightLegs(src) {
+    const g = src.clone(), p = g.attributes.position;
+    g.computeBoundingBox();
+    const y0 = g.boundingBox.min.y, H = g.boundingBox.max.y - y0, yK = y0 + 0.5 * H, NBIN = 60;
+    const bin = y => clamp(Math.floor((y - y0) / H * NBIN), 0, NBIN - 1);
+    const st = [0, 1].map(() => Array.from({ length: NBIN }, () => ({ x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 })));
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > yK) continue;
+      const o = st[x < 0 ? 0 : 1][bin(y)];
+      if (x < o.x0) o.x0 = x; if (x > o.x1) o.x1 = x; if (z < o.z0) o.z0 = z; if (z > o.z1) o.z1 = z;
+    }
+    const bk = bin(yK) - 1, yC = y0 + 0.09 * H;   // ниже yC — бывшая манжета (двойной слой резинки)
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i); if (y > yK) continue;
+      const x = p.getX(i), z = p.getZ(i), s = x < 0 ? 0 : 1, o = st[s][bin(y)], r = st[s][bk];
+      if (o.x1 <= o.x0 || r.x1 <= r.x0) continue;
+      const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, rx = (o.x1 - o.x0) / 2, rz = (o.z1 - o.z0) / 2;
+      const tx = (r.x1 - r.x0) / 2 * 1.03, tz = (r.z1 - r.z0) / 2, rcx = (r.x0 + r.x1) / 2, rcz = (r.z0 + r.z1) / 2;
+      if (y < yC) {
+        // манжету раскладываем в ровную открытую трубку (оба слоя ложатся на одну поверхность)
+        const a = Math.atan2((z - cz) / Math.max(0.01, rz), (x - cx) / Math.max(0.01, rx));
+        p.setXYZ(i, rcx + tx * Math.cos(a), y, rcz + tz * Math.sin(a));
+        continue;
+      }
+      let t = clamp((yK - y) / (yK - yC), 0, 1); t = t * t * (3 - 2 * t);
+      const kx = 1 + (Math.min(1.9, tx / Math.max(0.01, rx)) - 1) * t, kz = 1 + (Math.min(1.9, tz / Math.max(0.01, rz)) - 1) * t;
+      const ncx = cx + (rcx - cx) * t, ncz = cz + (rcz - cz) * t;
+      p.setXYZ(i, ncx + (x - cx) * kx, y, ncz + (z - cz) * kz);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
   // ---------- джоггеры ----------
-  function buildJoggers() {
+  function buildJoggers(cuffOn = true) {
     const parts = [], printable = [];
     const W = 1.6, D = 0.82, n = 2.4;
     // резинка пояса
@@ -335,7 +371,7 @@ function init() {
     // штанины идут от самого пояса; вверху их сечения «квадратнее» и перекрываются — по центру получается шов,
     // ниже шагового шва (~y 0.95) штанины расходятся
     const legX = y => y > 1.1 ? lerp(0.8, 0.74, (y - 1.1) / 1.9) : lerp(0.8, 0.76, (1.1 - y) / 5.2);
-    const legR = y => y > 1.4 ? 0.87 : y > 0.4 ? lerp(0.87, 0.74, 1.4 - y) : y > -1.2 ? lerp(0.74, 0.64, (0.4 - y) / 1.6) : lerp(0.64, 0.47, (-1.2 - y) / 2.92);
+    const legR = y => y > 1.4 ? 0.87 : y > 0.4 ? lerp(0.87, 0.74, 1.4 - y) : y > -1.2 ? lerp(0.74, 0.64, (0.4 - y) / 1.6) : cuffOn ? lerp(0.64, 0.47, (-1.2 - y) / 2.92) : 0.65;
     [-1, 1].forEach(sg => {
       const rings = [], yTop = 2.98, yAnk = -4.12;
       for (let i = 0; i <= 34; i++) {
@@ -347,9 +383,11 @@ function init() {
       const g = loft(rings);
       wrinkle(g, (x, y, z) => (y < -2.9 ? 0.05 * Math.sin(y * 10 + x * 3) * ((-2.9 - y) / 1.2) : 0) + (Math.abs(y + 1.1) < 0.5 ? 0.02 * Math.sin(y * 14 + z * 4) : 0) + 0.01 * Math.sin(x * 6 + y * 2));
       parts.push({ g, mat: 'fabric' }); printable.push(g);
-      // манжета
-      const cuff = []; for (const [y, r0] of [[yAnk + 0.04, 0.46], [yAnk - 0.42, 0.42]]) { const r = []; for (let k = 0; k < 48; k++) { const f = k / 48 * Math.PI * 2; r.push(new V3(sg * 0.76 + r0 * Math.cos(f), y, r0 * 0.96 * Math.sin(f))); } cuff.push(r); }
-      parts.push({ g: loft(cuff), mat: 'rib' }, { g: tube(cuff[1], 0.03, true, 64), mat: 'rib' });
+      if (cuffOn) {
+        // манжета
+        const cuff = []; for (const [y, r0] of [[yAnk + 0.04, 0.46], [yAnk - 0.42, 0.42]]) { const r = []; for (let k = 0; k < 48; k++) { const f = k / 48 * Math.PI * 2; r.push(new V3(sg * 0.76 + r0 * Math.cos(f), y, r0 * 0.96 * Math.sin(f))); } cuff.push(r); }
+        parts.push({ g: loft(cuff), mat: 'rib' }, { g: tube(cuff[1], 0.03, true, 64), mat: 'rib' });
+      } else parts.push({ g: tube(rings[rings.length - 1], 0.035, true, 64), mat: 'fabric' }); // открытый подгиб
       // шнурок
       const zf = D * 0.99 + 0.05;
       parts.push({ g: tube([new V3(sg * 0.12, 3.15, zf), new V3(sg * 0.17, 2.6, zf + 0.04), new V3(sg * 0.21, 2.15, zf + 0.06)], 0.03, false, 32), mat: 'fabric' });
@@ -392,8 +430,9 @@ function init() {
     });
     return parts;
   }
-  function buildGLB(item, src) {
+  function buildGLB(item, src, cuffOn = true) {
     const parts = [], printable = [], all = [], box = new THREE.Box3();
+    if (item === 'joggers' && !cuffOn) src = src.map(pt => pt.role === 'fabric' ? Object.assign({}, pt, { g: straightLegs(pt.g) }) : pt);
     src.forEach(pt => {
       // кепка — гладкий твил, без трикотажной фактуры
       parts.push(pt.role === 'trim' ? { g: pt.g, mat: 'trim' } : { g: pt.g, mat: 'fabric', normal: item === 'cap' ? null : pt.tex, ns: 0.2, k: pt.role === 'cord' ? 0.88 : 1 });
@@ -469,7 +508,8 @@ function init() {
     const mats = { fabric: fabric(knit), rib: fabric(rib), seam: fabric(knit, 0.62), trim: trimMat };
     const real = glb[item] && typeof glb[item] === 'object';
     if (!real && near) loadGLB(item);
-    const spec = real ? buildGLB(item, glb[item]) : item === 'cap' ? buildCap() : item === 'joggers' ? buildJoggers() : buildTop(TORSO[item] ? item : 'tee');
+    const cuffOn = NB.cuff ? NB.cuff() : true;
+    const spec = real ? buildGLB(item, glb[item], cuffOn) : item === 'cap' ? buildCap() : item === 'joggers' ? buildJoggers(cuffOn) : buildTop(TORSO[item] ? item : 'tee');
     model = new THREE.Group(); blockers = [];
     spec.parts.forEach(pt => {
       let mat = mats[pt.mat];
@@ -496,7 +536,7 @@ function init() {
   }
 
   // ---------- принты ----------
-  let lastItem = null, lastColor = null, lastCount = -1, pending = false, full = true, dirty = true;
+  let lastItem = null, lastColor = null, lastCount = -1, lastCuff = true, pending = false, full = true, dirty = true;
   function renderPrints(showSel, onlySide) {
     ['front', 'back'].forEach(s => {
       if (onlySide && s !== onlySide) return;
@@ -507,9 +547,9 @@ function init() {
   }
   function apply() {
     pending = false;
-    const item = NB.item(), color = NB.color(), cnt = NB.layerCount();
+    const item = NB.item(), color = NB.color(), cnt = NB.layerCount(), cuff = NB.cuff ? NB.cuff() : true;
     let rebuilt = false;
-    if (item !== lastItem) { build(item); lastItem = item; full = true; rebuilt = true; }
+    if (item !== lastItem || cuff !== lastCuff) { build(item); lastItem = item; lastCuff = cuff; full = true; rebuilt = true; }
     if (color !== lastColor) { setColor(color, !rebuilt && lastColor !== null); lastColor = color; full = true; }
     if (cnt !== lastCount) { lastCount = cnt; full = true; }
     renderPrints(true, full ? null : NB.side());

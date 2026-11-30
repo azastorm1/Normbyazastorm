@@ -758,8 +758,10 @@
   var CW = 720, CH = 900;
   var B = {
     item: 'tee', color: colors()[0].id, custom: '', size: '', side: 'front',
-    layers: [], sel: null, angle: 0, drag: null, zipping: false
+    layers: [], sel: null, angle: 0, drag: null, zipping: false, cuff: true   // cuff — джоггеры с манжетом внизу (или прямые без него)
   };
+  // размер принта не зависит от маленькой зоны (у джоггеров зона — только бедро)
+  function zoneUnit(z) { return Math.max(z.w, 170); }
 
   function colorHex() {
     if (B.color === 'custom') return B.custom || '#16213a';
@@ -794,7 +796,7 @@
     ctx.translate(cx, cy);
     ctx.rotate(l.rot * Math.PI / 180);
     if (l.type === 'text') {
-      var fs = Math.max(10, z.w * 0.3 * l.scale);
+      var fs = Math.max(10, zoneUnit(z) * 0.3 * l.scale);
       ctx.font = '800 ' + fs + 'px ' + (l.font || 'Manrope') + ', Manrope, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = l.color || '#f4f3ef';
@@ -804,7 +806,7 @@
       l._box = { x: -m.width / 2, y: -fs / 2, w: m.width, h: fs };
     } else {
       var im = imgFor(l.src);
-      var w = z.w * 0.72 * l.scale, h = w;
+      var w = zoneUnit(z) * 0.72 * l.scale, h = w;
       if (im.complete && im.naturalWidth) h = w * (im.naturalHeight / im.naturalWidth);
       ctx.globalAlpha = 1;
       if (im.complete && im.naturalWidth) {
@@ -938,8 +940,9 @@
   function dragTo(p) {
     if (!B.drag || !B.drag.l) return;
     var l = B.drag.l, z = zone();
-    l.x = Math.max(-0.25, Math.min(1.25, B.drag.x + (p.x - B.drag.p.x) / z.w));
-    l.y = Math.max(-0.25, Math.min(1.25, B.drag.y + (p.y - B.drag.p.y) / z.h));
+    // принт и текст можно ставить на любую часть вещи (рукава, низ, штанины) — ограничиваем только краями сцены
+    l.x = Math.max((12 - z.x) / z.w, Math.min((CW - 12 - z.x) / z.w, B.drag.x + (p.x - B.drag.p.x) / z.w));
+    l.y = Math.max((12 - z.y) / z.h, Math.min((CH - 12 - z.y) / z.h, B.drag.y + (p.y - B.drag.p.y) / z.h));
     draw();
   }
 
@@ -973,6 +976,7 @@
   window.NormBuilder = {
     W: CW, H: CH,
     item: function () { return B.item; },
+    cuff: function () { return B.item !== 'joggers' || B.cuff !== false; },
     color: colorHex,
     side: function () { return B.side; },
     layerCount: function () { return B.layers.length; },
@@ -1003,6 +1007,11 @@
     $('chItem').innerHTML = CATS.map(function (c) {
       return '<button data-v="' + c + '"' + (B.item === c ? ' class="on"' : '') + '>' + esc(T(c)) + '</button>';
     }).join('');
+    // джоггеры: с манжетом или без
+    $('cuffBlk').hidden = B.item !== 'joggers';
+    $('chCuff').innerHTML = [['1', 'cuff_on'], ['0', 'cuff_off']].map(function (o) {
+      return '<button data-v="' + o[0] + '"' + ((B.cuff !== false) === (o[0] === '1') ? ' class="on"' : '') + '>' + esc(T(o[1])) + '</button>';
+    }).join('');
     // цвета
     $('chColor').innerHTML = colors().map(function (c) {
       return '<button data-v="' + esc(c.id) + '"' + (B.color === c.id ? ' class="on"' : '') + '><span class="sw" style="background:' + esc(c.hex) + '"></span>' + esc(L(c, c.id)) + '</button>';
@@ -1019,6 +1028,10 @@
   $('chItem').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     B.item = b.dataset.v; renderBuilderControls(); draw();
+  });
+  $('chCuff').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    B.cuff = b.dataset.v === '1'; renderBuilderControls(); draw();
   });
   $('chColor').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
@@ -1129,10 +1142,11 @@
       item: B.item, color: B.color, customHex: B.color === 'custom' ? B.custom : '',
       size: size, text: (B.layers.find(function (l) { return l.type === 'text'; }) || {}).text || '',
       layers: B.layers.map(function (l) { return { side: l.side, type: l.type === 'image' ? 'image' : 'text', t: l.text || l.desc || '' }; }),
-      zip: B.zip, cuff: B.cuff
+      zip: B.zip, cuff: B.item === 'joggers' && B.cuff !== false
     };
     CART.push({
-      id: uid(), kind: 'builder', title: catName(B.item), sub: size + ' · ' + (colors().find(function (c) { return c.id === B.color; }) || { ru: 'свой' })[lang] ,
+      id: uid(), kind: 'builder', title: catName(B.item), sub: size + ' · ' + (colors().find(function (c) { return c.id === B.color; }) || { ru: 'свой' })[lang] +
+        (B.item === 'joggers' ? ' · ' + T(B.cuff !== false ? 'cuff_on' : 'cuff_off').toLowerCase() : ''),
       price: currentTotal(), qty: 1, photo: preview, config: cfg
     });
     saveCart(); updateCartUI();
