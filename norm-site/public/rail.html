@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вешалка — Norm by Azastorm</title>
-<meta name="description" content="Вещи Norm by Azastorm на вешалке: худи, футболки, поло, шорты, штаны и кепки. Поверни, выбери размер и добавь в корзину.">
+<meta name="description" content="Вещи Norm by Azastorm на вешалке: худи, футболки, поло, шорты, штаны и кепки. Наведи, рассмотри, выбери размер и добавь в корзину.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Archivo:wght@400;500;600;700;800;900&display=swap">
 <link rel="stylesheet" href="/rail.css">
 </head>
 <body>
@@ -25,48 +25,56 @@
 </header>
 
 <main>
-  <section class="rail-hero">
-    <div class="kicker" data-i18n="rail_kicker"></div>
-    <h1><span data-i18n="rail_t1"></span> <mark data-i18n="rail_t2"></mark></h1>
-    <p class="sub" id="railSub"></p>
-    <div class="cats" id="cats" role="tablist"></div>
+  <!-- серая стена: заголовок, трос с вещами, подписи -->
+  <section class="wall" id="wall">
+    <div class="wall-top">
+      <div class="kick"><b>Norm by Azastorm</b><i>|</i><span class="cats" id="cats" role="tablist"></span></div>
+      <div class="drop" data-i18n="rail_drop"></div>
+    </div>
+    <h1 class="wall-title"><span data-i18n="rail_t1"></span><br><mark data-i18n="rail_t2"></mark></h1>
+    <div class="rail" id="railA">
+      <svg class="rod" aria-hidden="true"></svg>
+      <div class="scroller"><div class="track"></div></div>
+    </div>
+    <div class="wall-foot">
+      <div class="wf-left">
+        <div class="dots" id="dotsA"></div>
+        <p class="hint" id="hintA"></p>
+        <p class="nm" id="nameA">&nbsp;</p>
+        <a class="pill dark" href="/#shop"><span data-i18n="rail_shop_all"></span> →</a>
+      </div>
+      <div class="wf-right"><span data-i18n="rail_spec1"></span><span data-i18n="rail_spec2"></span></div>
+    </div>
   </section>
 
-  <section class="showroom" id="showroom">
-    <div class="wall" aria-hidden="true"></div>
-    <div class="floor" aria-hidden="true"></div>
-    <svg class="rod" id="rod" aria-hidden="true"></svg>
-    <div class="scroller" id="scroller"><div class="track" id="track"></div></div>
-    <p class="loading" id="loading">…</p>
-  </section>
+  <div class="strip" data-i18n="rail_strip"></div>
 
-  <div class="now">
-    <div class="now-name" id="nowName"></div>
-    <div class="now-meta"><b id="nowPrice"></b><span id="nowHint"></span></div>
-    <div class="dots" id="dots"></div>
-  </div>
+  <!-- тёмная витрина: вся коллекция, вещи висят боком на деревянных плечиках -->
+  <section class="night" id="night">
+    <div class="night-head"><b data-i18n="rail_night"></b><i>|</i><span data-i18n="rail_night_sub"></span></div>
+    <div class="rail" id="railB">
+      <div class="bar" aria-hidden="true"></div>
+      <div class="scroller"><div class="track"></div></div>
+    </div>
+    <div class="dots" id="dotsB"></div>
+    <p class="nm" id="nameB">&nbsp;</p>
+    <a class="pill lime" href="/#shop" data-i18n="rail_shop_edit"></a>
+  </section>
 </main>
 
-<div class="sheet" id="sheet" hidden>
-  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sName">
-    <button class="s-x" id="sClose" type="button" aria-label="✕">✕</button>
-    <div class="s-stage" id="sStage">
-      <svg class="s-rod" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M-10 9 Q200 13 410 9"/></svg>
-      <div class="s-hang" id="sHang"></div>
-      <button class="s-nav s-prev" id="sPrev" type="button" aria-label="←">←</button>
-      <button class="s-nav s-next" id="sNext" type="button" aria-label="→">→</button>
-    </div>
-    <div class="s-info">
-      <div class="s-idx" id="sIdx"></div>
-      <h2 id="sName"></h2>
-      <div class="s-price" id="sPrice"></div>
-      <button class="s-turn" id="sTurn" type="button"><i aria-hidden="true">⟲</i> <span data-i18n="rail_turn"></span></button>
-      <div class="s-lbl" data-i18n="sizes_l"></div>
-      <div class="s-sizes" id="sSizes"></div>
-      <button class="s-add" id="sAdd" type="button"></button>
-      <a class="s-shop" id="sShop" href="/" data-i18n="rail_in_shop"></a>
-      <p class="s-desc" id="sDesc"></p>
-    </div>
+<!-- вещь крупно: белый экран, как в витрине из ролика -->
+<div class="pv" id="pv" hidden role="dialog" aria-modal="true" aria-labelledby="pvName">
+  <button class="pv-close" id="pvClose" type="button"><span data-i18n="close"></span> <i aria-hidden="true">⌃</i></button>
+  <div class="pv-col">
+    <div class="pv-stage" id="pvStage"><div class="pv-hang" id="pvHang"></div></div>
+    <div class="pv-idx" id="pvIdx"></div>
+    <h2 class="pv-name" id="pvName"></h2>
+    <div class="pv-price" id="pvPrice"></div>
+    <div class="pv-tabs" id="pvTabs"></div>
+    <div class="pv-lbl" data-i18n="rail_size"></div>
+    <div class="pv-sizes" id="pvSizes"></div>
+    <button class="pv-add" id="pvAdd" type="button"></button>
+    <a class="pv-shop" id="pvShop" href="/" data-i18n="rail_in_shop"></a>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
