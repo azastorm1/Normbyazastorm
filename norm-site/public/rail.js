@@ -21,6 +21,7 @@
   var KIND = { hoodie: 'top', tee: 'top', polo: 'top', shorts: 'bottom', joggers: 'bottom', cap: 'cap' };
   var HGT = { hoodie: 196, tee: 150, polo: 176, shorts: 128, joggers: 226, cap: 70 };   // высота вещи при высоте вешалки 300
   var MAXW = { hoodie: 205, tee: 205, polo: 190, shorts: 185, joggers: 160, cap: 120 };
+  var THICK = { hoodie: 1, tee: 0.55, polo: 0.62, shorts: 0.9, joggers: 0.9, cap: 1 };   // толщина вещи в 3D (худи — самая объёмная)
   var touch = !!(window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches);
   var still2 = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   document.documentElement.classList.toggle('touch', touch);
@@ -96,7 +97,17 @@
     var pan = 0, panT = 0, focus = 0, focusT = 0, prevFocus = 0, mouseIn = false, mouseX = 0, mouseY = 0, mvx = 0, mvy = 0, lastMoveT = 0, lastAct = performance.now();
     var raf = 0, idle = 0, lastT = 0, trackT = '', inView = true, gl = null, hovA = night ? 0 : 1;
     // серая стена — «веер» к курсору (FAN° у дальних вещей), тёмная — все боком (SIDE°), под курсором вполоборота (TURN°)
-    var FAN = 64, SIDE = 78, TURN = 34, SPREAD = night ? 40 : 30, K = 70, CD = 5.2, PUSH = still2 ? 0 : (touch ? 0.1 : 0.22);
+    // K/CD — качание на крючке (медленное, как у настоящей вещи, ~1,2 с туда-обратно); WR — скорость поворота (~1 с, без рывка в начале)
+    var FAN = 58, SIDE = 78, TURN = 30, SPREAD = night ? 40 : 30, K = 26, CD = 2.6, PUSH = still2 ? 0 : (touch ? 0.05 : 0.1), WR = 4.2, easing = false;
+    // плавная пружина без перелёта: значение мягко разгоняется и мягко тормозит у цели
+    function ease(g, k, target, w, dt) {
+      var x = g[k], kv = k + 'v';
+      if (x == null || still2) { g[k] = target; g[kv] = 0; return target; }
+      var v = g[kv] + (w * w * (target - x) - 2 * w * g[kv]) * dt;
+      x += v * dt; g[k] = x; g[kv] = v;
+      if (Math.abs(target - x) > (k === 'ha' ? 0.002 : 0.05) || Math.abs(v) > 0.05) easing = true;
+      return x;
+    }
     var DROP = night ? { top: 34, bottom: 26, cap: 40 } : { top: 26, bottom: 20, cap: 32 };
 
     function glReady() {
@@ -110,7 +121,7 @@
     }
     function glItems() {
       if (!gl) return;
-      gl.setItems(G.map(function (g) { return { img: g.img, kind: g.m ? g.kind : 'flat', w: g.w, h: g.h, drop: g.drop, hx: g.hx, tag: tagText(g.p), out: g.p.available === false }; }),
+      gl.setItems(G.map(function (g) { return { img: g.img, kind: g.m ? g.kind : 'flat', thick: THICK[g.p.category] || 1, w: g.w, h: g.h, drop: g.drop, hx: g.hx, tag: tagText(g.p), out: g.p.available === false }; }),
         { W: SW, H: SH, S: S, D: +PERS });
       G.forEach(function (g) { g.T1 = g.T2 = g.o1 = g.zi = null; });
     }
@@ -203,29 +214,32 @@
       else {
         if (mouseIn && CW > SW) panT = clamp((mouseX - 60) / Math.max(1, SW - 120), 0, 1) * (CW - SW);
         if (mouseIn) focusT = mouseX + panT;
-        pan += (panT - pan) * Math.min(1, dt * 6); focus += (focusT - focus) * Math.min(1, dt * 10);
+        pan += (panT - pan) * Math.min(1, dt * 3); focus += (focusT - focus) * Math.min(1, dt * 5);
         if (Math.abs(panT - pan) > 0.3 || Math.abs(focusT - focus) > 0.3) moving = true;
         var tr = 'translate3d(' + f1(-pan) + 'px,0,0)'; if (tr !== trackT) { track.style.transform = tr; trackT = tr; }
       }
       var fv = (focus - prevFocus) / dt; prevFocus = focus;
-      if (night) { var hT = !touch && mouseIn ? 1 : 0; hovA += (hT - hovA) * Math.min(1, dt * 6); if (Math.abs(hT - hovA) > 0.004) moving = true; }
+      if (night) { var hT = !touch && mouseIn ? 1 : 0; hovA += (hT - hovA) * Math.min(1, dt * 3); if (Math.abs(hT - hovA) > 0.004) moving = true; }
       var now = performance.now(), best = -1, bestD = 1e9, v0 = pan - SP * 2, v1 = pan + SW + SP * 2;
+      easing = false;
       for (var i = 0; i < G.length; i++) {
         var g = G[i], d = (g.cx - focus) / SP, ad = Math.abs(d);
         if (ad < bestD) { bestD = ad; best = i; }
         if (g.cx + g.w < v0 || g.cx - g.w > v1) {
           if (g.vis !== false) { g.el.style.visibility = g.sh.style.visibility = 'hidden'; g.vis = false; if (gl) gl.hide(i); }
-          g.sw = g.v = 0; continue;
+          g.sw = g.v = 0; g.ry = g.ha = g.sx = null; continue;
         }
         if (g.vis === false) g.el.style.visibility = g.sh.style.visibility = '';
         g.vis = true;
-        var a = Math.exp(-d * d * 1.6) * hovA, ry;
-        if (night) ry = -(SIDE + (TURN - SIDE) * a);
-        else ry = -(d > 0 ? 1 : -1) * FAN * (1 - Math.exp(-ad * 2.2));
+        // цели поворота/выдвижения/раздвигания, а сами значения догоняют их плавно (ease)
+        var aT = Math.exp(-d * d * 1.6) * hovA, ryT;
+        if (night) ryT = -(SIDE + (TURN - SIDE) * aT);
+        else ryT = -(d > 0 ? 1 : -1) * FAN * (1 - Math.exp(-ad * 1.6));
+        var shxT = (d > 0 ? 1 : -1) * SPREAD * S * (1 - Math.exp(-ad * 2.5)) * (night ? hovA : 1);
+        var ry = ease(g, 'ry', ryT, WR, dt), a = clamp(ease(g, 'ha', aT, WR, dt), 0, 1), shx = ease(g, 'sx', shxT, WR * 1.1, dt);
         var z = a * (night ? 50 : 30) * S, sc = 1 + a * 0.035;
-        var shx = (d > 0 ? 1 : -1) * SPREAD * S * (1 - Math.exp(-ad * 2.5)) * (night ? hovA : 1);
         g.v += (-K * g.sw - CD * g.v - fv * Math.exp(-d * d * 1.6) * PUSH) * dt; g.sw += g.v * dt;
-        if (g.sw > 9) { g.sw = 9; g.v *= -0.3; } else if (g.sw < -9) { g.sw = -9; g.v *= -0.3; }
+        if (g.sw > 6) { g.sw = 6; g.v *= -0.3; } else if (g.sw < -6) { g.sw = -6; g.v *= -0.3; }
         if (Math.abs(g.v) > 0.04 || Math.abs(g.sw) > 0.04) moving = true;
         var e = 1, op = 1;
         if (!g.ready) { e = 0; op = 0; }
@@ -250,6 +264,7 @@
         if (en > 0.02 || br > 0) moving = true;
       }
       if (best !== cur && best >= 0) setCurrent(best);
+      if (easing) moving = true;
       idle = moving ? 0 : idle + 1;
       if (idle < 12 && inView) raf = requestAnimationFrame(frame);
     }

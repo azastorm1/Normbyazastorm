@@ -1,25 +1,37 @@
-// «Вешалка» в 3D: каждая вещь — мягкая ткань (сетка 12×16 точек). Верх держится на крючке, низ мягче и отстаёт,
-// когда вещь качается или поворачивается; под курсором ткань продавливается; в покое чуть «дышит» от воздуха.
+// «Вешалка» в 3D: каждая вещь — объёмная мягкая ткань. По контуру фото строится «подушка»: перед (само фото),
+// закруглённые бока и спинка (тот же цвет ткани без принта), поэтому повёрнутая вещь видна с толщиной, а не как картонка.
+// Верх держится на крючке, низ мягче и отстаёт, когда вещь качается или поворачивается; в покое чуть «дышит» от воздуха.
 // На странице две вешалки (серая стена и тёмная витрина) — у каждой свой холст: NormRail3D.create(контейнер, { hanger }).
 // Позы вещей задаёт rail.js, здесь — только ткань и картинка. Если WebGL нет, rail.js остаётся на обычных картинках.
 import * as THREE from '/vendor/three.module.min.js';
 
-const C = 12, R = 16, N = C * R;
+const C = 16, R = 22, N = C * R;   // сетка ткани: C точек поперёк (по кругу от левого края к правому), R — сверху вниз
 const LIGHT = new THREE.Vector3(-0.32, 0.46, 0.83).normalize();
 
 const VS = `
 varying vec2 vUv; varying vec3 vN;
 void main() { vUv = uv; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-// ткань: цвет фото × свет по нормали (складки темнее/светлее); цвета в текстуре уже умножены на прозрачность
+const VS_CLOTH = `
+attribute float aSide; attribute vec2 aUvC; varying vec2 vUv; varying vec2 vUvC; varying vec3 vN; varying float vSide;
+void main() { vUv = uv; vUvC = aUvC; vSide = aSide; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// ткань: цвет фото × мягкий свет по нормали (бока темнее — видно объём); спинка — размытый цвет той же ткани без принта.
+// Цвета в текстуре уже умножены на прозрачность. uIn = 1 — изнанка (внутренность вещи, видна сквозь проём под рукавом): тёмная ткань.
+// Контур берём из настоящего места на фото (vUv), а цвет у краёв — чуть ближе к середине (vUvC): так светлая кайма вырезки
+// не растягивается полосами по бокам.
 const FS_CLOTH = `
-uniform sampler2D map; uniform float uOp; uniform vec3 uL;
-varying vec2 vUv; varying vec3 vN;
+uniform sampler2D map; uniform float uOp; uniform vec3 uL; uniform float uIn;
+varying vec2 vUv; varying vec2 vUvC; varying vec3 vN; varying float vSide;
 void main() {
   vec4 t = texture2D(map, vUv);
   if (t.a < 0.004) discard;
+  vec4 tc = texture2D(map, vUvC);
+  vec3 c = (tc.a > 0.3 ? tc.rgb / tc.a : t.rgb / t.a) * t.a;
+  if (uIn > 0.5) { vec4 b = texture2D(map, vUv, 4.5); gl_FragColor = vec4(b.rgb / max(b.a, 0.05) * t.a * 0.62, t.a) * uOp; return; }
+  if (vSide > 0.5) { vec4 b = texture2D(map, vUv, 4.5); c = b.rgb / max(b.a, 0.05) * t.a * 0.84; }
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
-  float l = 0.7 + 0.4 * max(dot(n, uL), 0.0) + 0.05 * n.y;
-  gl_FragColor = vec4(t.rgb * l, t.a) * uOp;
+  float w = clamp((dot(n, uL) + 0.45) / 1.45, 0.0, 1.0);
+  float l = 0.5 + 0.54 * w + 0.04 * n.y;
+  gl_FragColor = vec4(c * l, t.a) * uOp;
 }`;
 // тень на стене: заранее размытый маленький силуэт вещи (shadowTexture)
 const FS_SHADOW = `
@@ -61,12 +73,69 @@ function shadowTexture(img, w, h) {
   return t;
 }
 
-function bulge(kind, u, v) { // объём: грудь и спина выпуклые, края плоские
-  const sx = Math.pow(Math.sin(Math.PI * u), 0.8);
-  if (kind === 'cap') return 0.16 * sx * Math.sin(Math.PI * Math.min(1, v * 1.1));
-  if (kind === 'bottom') return 0.035 * sx * (0.6 + 0.4 * v);
-  if (kind === 'flat') return 0.02 * sx;
-  return 0.065 * sx * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, 0.15 + v)));
+// контур вещи по строкам: для каждой строки сетки — где ткань начинается и кончается (доли ширины картинки).
+// Берём с запасом по соседним строкам, чтобы ни один кусок вещи не обрезался.
+const profCache = new Map();
+function profile(img) {
+  const key = img.currentSrc || img.src;
+  if (profCache.has(key)) return profCache.get(key);
+  let out = null;
+  try {
+    const cw = 96, ch = 160, c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, cw, ch);
+    const a = x.getImageData(0, 0, cw, ch).data, lo = new Float32Array(ch), hi = new Float32Array(ch);
+    for (let y = 0; y < ch; y++) {
+      let l = -1, r = -1;
+      for (let q = 0; q < cw; q++) if (a[(y * cw + q) * 4 + 3] > 20) { if (l < 0) l = q; r = q; }
+      lo[y] = l < 0 ? 2 : l / cw; hi[y] = r < 0 ? -1 : (r + 1) / cw;
+    }
+    out = [];
+    for (let j = 0; j < R; j++) {
+      const y0 = Math.max(0, Math.floor((j - 1) / (R - 1) * ch)), y1 = Math.min(ch - 1, Math.ceil((j + 1) / (R - 1) * ch));
+      let l = 2, r = -1;
+      for (let y = y0; y <= y1; y++) { if (lo[y] < l) l = lo[y]; if (hi[y] > r) r = hi[y]; }
+      if (r <= l) { l = 0; r = 1; }
+      out.push([Math.max(0, l - 1.5 / cw), Math.min(1, r + 1.5 / cw)]);
+    }
+  } catch (e) { out = null; }
+  profCache.set(key, out);
+  return out;
+}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// толщина вещи (доля ширины строки): у плеч тоньше, на груди объёмнее, к низу чуть тоньше
+function depthK(kind, v) {
+  if (kind === 'cap') return 0.4;
+  if (kind === 'bottom') return 0.1;
+  if (kind === 'flat') return 0.03;
+  return 0.1 + 0.12 * sstep(0, 0.3, v) - 0.05 * sstep(0.7, 1, v);
+}
+// форма вещи в покое: каждая строка — полуэллипс от левого края ткани до правого (точки гуще к краям, чтобы бока были круглыми);
+// перед выпуклый вперёд, спинка (thick) — назад. Картинка ложится на перед без искажений: координаты = место на фото.
+function restShape(it, prof) {
+  const d = it.d, L = it.L, uv = it.uv.array, uc = it.uvc.array, TH = it.thick, fr = d.kind === 'cap' ? 0.7 : 0.56;
+  // толщина считается от ширины корпуса (а не от ширины с рукавами), иначе плечи футболок раздуваются
+  const body = [];
+  for (let j = 0; j < R; j++) { const v = j / (R - 1); if (v >= 0.35 && v <= 0.95) body.push(prof ? prof[j][1] - prof[j][0] : 1); }
+  body.sort((p, q) => p - q);
+  const ref = (body[body.length >> 1] || 1) * 1.05;
+  for (let j = 0; j < R; j++) {
+    const v = j / (R - 1), a = prof ? prof[j][0] : 0, b = prof ? prof[j][1] : 1, mid = (a + b) / 2;
+    const depth = depthK(d.kind, v) * Math.min(b - a, ref) * d.w * (d.thick || 1);
+    for (let i = 0; i < C; i++) {
+      const k = j * C + i, ph = Math.PI * i / (C - 1), u = a + (b - a) * (1 - Math.cos(ph)) / 2, sn = Math.sin(ph);
+      const e = 1 - sn, ui = u + Math.sign(mid - u) * Math.min(Math.abs(mid - u), 0.035 * e * e);
+      L[k * 3] = u * d.w - d.hx; L[k * 3 + 1] = -(d.drop + v * d.h); L[k * 3 + 2] = depth * fr * sn;
+      TH[k] = depth * sn;
+      uv[k * 2] = uv[(N + k) * 2] = u; uv[k * 2 + 1] = uv[(N + k) * 2 + 1] = 1 - v;
+      uc[k * 2] = uc[(N + k) * 2] = ui; uc[k * 2 + 1] = uc[(N + k) * 2 + 1] = 1 - v;
+    }
+  }
+  const dist = (p, q) => Math.hypot(L[q * 3] - L[p * 3], L[q * 3 + 1] - L[p * 3 + 1], L[q * 3 + 2] - L[p * 3 + 2]);
+  for (let j = 0; j < R; j++) for (let i = 0; i < C - 1; i++) it.restH[j * (C - 1) + i] = dist(j * C + i, j * C + i + 1);
+  for (let j = 0; j < R - 1; j++) for (let i = 0; i < C; i++) it.restV[j * C + i] = dist(j * C + i, (j + 1) * C + i);
+  for (let j = 0; j < R; j++) for (let i = 0; i < C - 2; i++) it.restH2[j * (C - 2) + i] = dist(j * C + i, j * C + i + 2);
+  for (let j = 0; j < R - 2; j++) for (let i = 0; i < C; i++) it.restV2[j * C + i] = dist(j * C + i, (j + 2) * C + i);
+  it.uv.needsUpdate = it.uvc.needsUpdate = true; it.init = false;
 }
 
 // крючок — простой «вопросик» над тросом, ось Y вверх; y0 — где ножка уходит в вещь
@@ -127,45 +196,48 @@ function create(container, opts) {
     const it = { d, P: new Float32Array(N * 3), Q: new Float32Array(N * 3), L: new Float32Array(N * 3), T: new Float32Array(N * 3),
       pin: new Uint8Array(N), K: new Float32Array(R), restH: new Float32Array(R * (C - 1)), restV: new Float32Array((R - 1) * C),
       restH2: new Float32Array(R * (C - 2)), restV2: new Float32Array((R - 2) * C), maxDev: new Float32Array(R),
-      init: false, visible: false, z: 0, op: 1, rank: 0, sc: 1, phase: Math.random() * 6.28 };
-    const pinRows = d.kind === 'cap' ? 1 : 2;
-    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
-      const k = j * C + i, u = i / (C - 1), v = j / (R - 1);
-      it.L[k * 3] = u * d.w - d.hx; it.L[k * 3 + 1] = -(d.drop + v * d.h); it.L[k * 3 + 2] = bulge(d.kind, u, v) * d.w;
-      it.pin[k] = j < pinRows ? 1 : 0;
-    }
+      thick: new Float32Array(N), init: false, visible: false, z: 0, op: 1, rank: 0, sc: 1, phase: Math.random() * 6.28 };
+    const pinRows = d.kind === 'cap' ? 1 : 3;
+    for (let k = 0; k < N; k++) it.pin[k] = ((k / C) | 0) < pinRows ? 1 : 0;
     // ткань плотная: низ мягче верха, но не «желе»; дальше maxDev от своей формы точка не уходит
     for (let j = 0; j < R; j++) {
       const v = j / (R - 1);
       it.K[j] = (d.kind === 'cap' ? 460 : 380) * Math.pow(1 - v, 1.5) + (d.kind === 'cap' ? 80 : 30);
-      it.maxDev[j] = (4 + (d.kind === 'cap' ? 12 : 44) * v) * S;
+      it.maxDev[j] = (4 + (d.kind === 'cap' ? 12 : 36) * v) * S;
     }
-    const L = it.L, dist = (a, b) => Math.hypot(L[b * 3] - L[a * 3], L[b * 3 + 1] - L[a * 3 + 1], L[b * 3 + 2] - L[a * 3 + 2]);
-    for (let j = 0; j < R; j++) for (let i = 0; i < C - 1; i++) it.restH[j * (C - 1) + i] = dist(j * C + i, j * C + i + 1);
-    for (let j = 0; j < R - 1; j++) for (let i = 0; i < C; i++) it.restV[j * C + i] = dist(j * C + i, (j + 1) * C + i);
-    for (let j = 0; j < R; j++) for (let i = 0; i < C - 2; i++) it.restH2[j * (C - 2) + i] = dist(j * C + i, j * C + i + 2);
-    for (let j = 0; j < R - 2; j++) for (let i = 0; i < C; i++) it.restV2[j * C + i] = dist(j * C + i, (j + 2) * C + i);
 
+    // в буфере две оболочки: 0..N-1 — перед (фото), N..2N-1 — спинка; по краям контура они сходятся
     const g = new THREE.BufferGeometry();
-    it.pos = new THREE.BufferAttribute(new Float32Array(N * 3), 3); it.pos.setUsage(THREE.DynamicDrawUsage);
-    it.nor = new THREE.BufferAttribute(new Float32Array(N * 3), 3); it.nor.setUsage(THREE.DynamicDrawUsage);
-    const uv = new Float32Array(N * 2), idx = [];
-    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const k = j * C + i; uv[k * 2] = i / (C - 1); uv[k * 2 + 1] = 1 - j / (R - 1); }
-    for (let j = 0; j < R - 1; j++) for (let i = 0; i < C - 1; i++) { const a = j * C + i, b = a + 1, c = a + C, e = c + 1; idx.push(a, c, b, b, c, e); }
-    g.setAttribute('position', it.pos); g.setAttribute('normal', it.nor); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+    it.pos = new THREE.BufferAttribute(new Float32Array(N * 6), 3); it.pos.setUsage(THREE.DynamicDrawUsage);
+    it.nor = new THREE.BufferAttribute(new Float32Array(N * 6), 3); it.nor.setUsage(THREE.DynamicDrawUsage);
+    it.uv = new THREE.BufferAttribute(new Float32Array(N * 4), 2);
+    it.uvc = new THREE.BufferAttribute(new Float32Array(N * 4), 2);
+    const side = new Float32Array(N * 2).fill(1, N), idx = [];
+    for (let j = 0; j < R - 1; j++) for (let i = 0; i < C - 1; i++) {
+      const a = j * C + i, b = a + 1, c = a + C, e = c + 1;
+      idx.push(a, c, b, b, c, e);                          // перед смотрит на покупателя
+      idx.push(N + a, N + b, N + c, N + b, N + e, N + c);  // спинка — в обратную сторону
+    }
+    g.setAttribute('position', it.pos); g.setAttribute('normal', it.nor); g.setAttribute('uv', it.uv); g.setAttribute('aUvC', it.uvc); g.setAttribute('aSide', new THREE.BufferAttribute(side, 1)); g.setIndex(idx);
     it.geo = g;
+    restShape(it, null);
 
     const tex = new THREE.Texture(d.img);
     tex.colorSpace = THREE.NoColorSpace; tex.premultiplyAlpha = true; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    if (d.img.complete && d.img.naturalWidth) tex.needsUpdate = true;
-    else d.img.addEventListener('load', () => { tex.needsUpdate = true; }, { once: true });
+    const loaded = () => { tex.needsUpdate = true; restShape(it, profile(d.img)); };
+    if (d.img.complete && d.img.naturalWidth) loaded();
+    else d.img.addEventListener('load', loaded, { once: true });
     it.tex = tex;
-    it.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uOp: { value: 1 }, uL: { value: LIGHT } }, vertexShader: VS, fragmentShader: FS_CLOTH,
-      transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
+    // сначала изнанка (обратные стороны, тёмная), поверх — лицевая сторона; у выпуклой «подушки» так ничего не перекрывается неправильно
+    it.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uOp: { value: 1 }, uL: { value: LIGHT }, uIn: { value: 0 } }, vertexShader: VS_CLOTH, fragmentShader: FS_CLOTH,
+      transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.FrontSide });
+    it.imat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, uOp: { value: 1 }, uL: { value: LIGHT }, uIn: { value: 1 } }, vertexShader: VS_CLOTH, fragmentShader: FS_CLOTH,
+      transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.BackSide });
     it.stex = shadowTexture(d.img, d.w, d.h);
     it.smat = new THREE.ShaderMaterial({ uniforms: { map: { value: it.stex }, uOp: { value: 1 }, uA: { value: shadowA } }, vertexShader: VS, fragmentShader: FS_SHADOW,
       transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide });
     it.mesh = new THREE.Mesh(g, it.mat); it.mesh.frustumCulled = false; it.mesh.matrixAutoUpdate = false;
+    it.imesh = new THREE.Mesh(g, it.imat); it.imesh.frustumCulled = false; it.imesh.matrixAutoUpdate = false;
 
     // крючок, ценник; у тёмной витрины — деревянная шейка плечиков; у шорт и штанов — планка с зажимами
     it.grp = new THREE.Group(); it.grp.rotation.order = 'ZYX'; it.grp.matrixAutoUpdate = false;
@@ -188,14 +260,14 @@ function create(container, opts) {
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), tagMat); tag.position.set(tw / 2, -th / 2, 0); pivot.add(tag); it.grp.add(pivot);
     it.tagMat = tagMat; it.tagPivot = pivot;
 
-    it.mesh.visible = it.grp.visible = false;   // показываем, только когда rail.js задал позу (иначе крючок висел бы в центре холста)
-    scene.add(it.mesh, it.grp);
+    it.mesh.visible = it.imesh.visible = it.grp.visible = false;   // показываем, только когда rail.js задал позу (иначе крючок висел бы в центре холста)
+    scene.add(it.imesh, it.mesh, it.grp);
     return it;
   }
 
   function disposeItem(it) {
-    scene.remove(it.mesh, it.grp);
-    it.geo.dispose(); it.tex.dispose(); it.stex.dispose(); it.mat.dispose(); it.smat.dispose(); it.tagMat.dispose();
+    scene.remove(it.imesh, it.mesh, it.grp);
+    it.geo.dispose(); it.tex.dispose(); it.stex.dispose(); it.mat.dispose(); it.imat.dispose(); it.smat.dispose(); it.tagMat.dispose();
     it.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
 
@@ -221,8 +293,8 @@ function create(container, opts) {
   function step(it, h, inp) {
     const P = it.P, Q = it.Q, T = it.T, K = it.K, pin = it.pin, hh = h * h, keep = Math.exp(-4.6 * h);
     const br = inp.breath, ph = it.phase;
-    const windX = (Math.sin(time * 0.9 + ph) * 0.6 + Math.sin(time * 2.3 + ph * 1.7) * 0.4) * 95 * S * br;
-    const windZ = Math.sin(time * 1.3 + ph * 2.3) * 130 * S * br;
+    const windX = (Math.sin(time * 0.6 + ph) * 0.6 + Math.sin(time * 1.5 + ph * 1.7) * 0.4) * 80 * S * br;
+    const windZ = Math.sin(time * 0.85 + ph * 2.3) * 110 * S * br;
     const rad = 110 * S, rad2 = rad * rad, spd = Math.min(1400, Math.hypot(inp.vx, inp.vy));
     const cvx = Math.max(-1400, Math.min(1400, inp.vx)), cvy = Math.max(-1400, Math.min(1400, inp.vy));
     const pk = D / Math.max(200, D - it.z), cx = inp.x / pk, cy = inp.y / pk;
@@ -236,7 +308,7 @@ function create(container, opts) {
       let ax = kk * (T[k3] - px) + windX * v * v, ay = kk * (T[k3 + 1] - py), az = kk * (T[k3 + 2] - pz) + windZ * v * v;
       if (inp.active) {
         const dx = px - cx, dy = py - cy, d2 = dx * dx + dy * dy;
-        if (d2 < rad2) { const f = 1 - Math.sqrt(d2) / rad, f2 = f * f; ax += cvx * 0.55 * f2; ay += cvy * 0.25 * f2; az -= (650 + spd * 0.45) * S * f2; }
+        if (d2 < rad2) { const f = 1 - Math.sqrt(d2) / rad, f2 = f * f; ax += cvx * 0.3 * f2; ay += cvy * 0.12 * f2; az -= (300 + spd * 0.22) * S * f2; }
       }
       Q[k3] = px; Q[k3 + 1] = py; Q[k3 + 2] = pz;
       P[k3] = px + vx + ax * hh; P[k3 + 1] = py + vy + ay * hh; P[k3 + 2] = pz + vz + az * hh;
@@ -259,15 +331,23 @@ function create(container, opts) {
   }
 
   function writeGeo(it) {
-    const P = it.P, pos = it.pos.array, nor = it.nor.array;
+    const P = it.P, pos = it.pos.array, nor = it.nor.array, TH = it.thick, e = it.grp.matrix.elements;
+    const zx = e[8], zy = e[9], zz = e[10];   // «назад» вещи с учётом её поворота
     pos.set(P);
-    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
-      const k = j * C + i, k3 = k * 3;
-      const l = (i > 0 ? k - 1 : k) * 3, r = (i < C - 1 ? k + 1 : k) * 3, u = (j > 0 ? k - C : k) * 3, w = (j < R - 1 ? k + C : k) * 3;
-      const ux = P[r] - P[l], uy = P[r + 1] - P[l + 1], uz = P[r + 2] - P[l + 2];
-      const vx = P[w] - P[u], vy = P[w + 1] - P[u + 1], vz = P[w + 2] - P[u + 2];
-      const nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux;
-      const len = Math.hypot(nx, ny, nz) || 1; nor[k3] = nx / len; nor[k3 + 1] = ny / len; nor[k3 + 2] = nz / len;
+    for (let k = 0; k < N; k++) {
+      const k3 = k * 3, b3 = (N + k) * 3, t = TH[k];
+      pos[b3] = P[k3] - zx * t; pos[b3 + 1] = P[k3 + 1] - zy * t; pos[b3 + 2] = P[k3 + 2] - zz * t;
+    }
+    for (let s = 0; s < 2; s++) {
+      const o = s * N, sg = s ? -1 : 1;
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
+        const k = o + j * C + i, k3 = k * 3;
+        const l = (i > 0 ? k - 1 : k) * 3, r = (i < C - 1 ? k + 1 : k) * 3, u = (j > 0 ? k - C : k) * 3, w = (j < R - 1 ? k + C : k) * 3;
+        const ux = pos[r] - pos[l], uy = pos[r + 1] - pos[l + 1], uz = pos[r + 2] - pos[l + 2];
+        const vx = pos[w] - pos[u], vy = pos[w + 1] - pos[u + 1], vz = pos[w + 2] - pos[u + 2];
+        const nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux;
+        const len = (Math.hypot(nx, ny, nz) || 1) * sg; nor[k3] = nx / len; nor[k3 + 1] = ny / len; nor[k3 + 2] = nz / len;
+      }
     }
     it.pos.needsUpdate = true; it.nor.needsUpdate = true;
   }
@@ -290,7 +370,7 @@ function create(container, opts) {
     renderer.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     camera.fov = 2 * Math.atan(h / 2 / d) * 180 / Math.PI; camera.aspect = w / h; camera.position.set(0, 0, d); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
   };
-  // list: [{ img, kind: 'top'|'bottom'|'cap'|'flat', w, h, drop, hx, tag, out }]
+  // list: [{ img, kind: 'top'|'bottom'|'cap'|'flat', thick (толщина, 1 — как худи), w, h, drop, hx, tag, out }]
   inst.setItems = function (list, view) {
     items.forEach(disposeItem);
     inst.resize(view.W, view.H, view.S, view.D);
@@ -299,7 +379,7 @@ function create(container, opts) {
   // x, y — точка крючка (ось Y вверх, 0 — центр холста), z — насколько вещь выдвинута, ry/rz — поворот и качание (радианы)
   inst.pose = function (i, x, y, z, ry, rz, sc, op, rank) {
     const it = items[i]; if (!it) return;
-    if (!it.visible) { it.visible = true; it.mesh.visible = it.grp.visible = true; }
+    if (!it.visible) { it.visible = true; it.mesh.visible = it.imesh.visible = it.grp.visible = true; }
     // поправка на перспективу: вещь слева и справа от центра видна под одинаковым углом
     const yaw = ry + Math.atan2(-x, D) * 0.9;
     it.tagPivot.rotation.y = -yaw;   // бирка смотрит на покупателя, даже когда вещь боком
@@ -308,7 +388,7 @@ function create(container, opts) {
   };
   inst.hide = function (i) {
     const it = items[i]; if (!it || !it.visible) return;
-    it.visible = false; it.init = false; it.mesh.visible = it.grp.visible = false;
+    it.visible = false; it.init = false; it.mesh.visible = it.imesh.visible = it.grp.visible = false;
   };
   // inp: { x, y, vx, vy — курсор в координатах холста (ось Y вверх), active, breath 0..1 }. Возвращает «энергию» движения ткани.
   inst.render = function (dt, inp) {
@@ -324,9 +404,9 @@ function create(container, opts) {
       writeGeo(it);
       const z = it.z, c = it.shadowC;
       it.shadow.position.set(c.x + 5 * S + z * 0.12, c.y - 10 * S - z * 0.3, -26 * S - z); it.shadow.scale.setScalar(1 + z / (900 * S)); it.shadow.updateMatrix();
-      it.mat.uniforms.uOp.value = it.op;
+      it.mat.uniforms.uOp.value = it.imat.uniforms.uOp.value = it.op;
       it.smat.uniforms.uOp.value = it.op * (1 - Math.min(0.45, z / (220 * S)));
-      it.mesh.renderOrder = it.rank; it.shadow.renderOrder = -1000 + it.rank;
+      it.mesh.renderOrder = it.rank; it.imesh.renderOrder = it.rank - 0.5; it.shadow.renderOrder = -1000 + it.rank;
     }
     renderer.render(scene, camera);
     return energy;
