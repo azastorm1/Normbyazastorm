@@ -97,8 +97,8 @@
     var pan = 0, panT = 0, focus = 0, focusT = 0, prevFocus = 0, mouseIn = false, mouseX = 0, mouseY = 0, mvx = 0, mvy = 0, lastMoveT = 0, lastAct = performance.now();
     var raf = 0, idle = 0, lastT = 0, trackT = '', inView = true, gl = null, hovA = night ? 0 : 1;
     // серая стена — «веер» к курсору (FAN° у дальних вещей), тёмная — все боком (SIDE°), под курсором вполоборота (TURN°)
-    // K/CD — качание на крючке (медленное, как у настоящей вещи, ~1,2 с туда-обратно); WR — скорость поворота (~1 с, без рывка в начале)
-    var FAN = 58, SIDE = 78, TURN = 30, SPREAD = night ? 40 : 30, K = 26, CD = 2.6, PUSH = still2 ? 0 : (touch ? 0.05 : 0.1), WR = 4.2, easing = false;
+    // K/CD — качание на крючке: тяжёлая вещь чуть качнётся и сразу успокоится (без дрожи); WR — скорость поворота (~1 с, без рывка в начале)
+    var FAN = 58, SIDE = 78, TURN = 30, SPREAD = night ? 40 : 30, K = 30, CD = 8.5, PUSH = still2 ? 0 : (touch ? 0.015 : 0.03), WR = 4.2, easing = false;
     // плавная пружина без перелёта: значение мягко разгоняется и мягко тормозит у цели
     function ease(g, k, target, w, dt) {
       var x = g[k], kv = k + 'v';
@@ -235,11 +235,12 @@
         var aT = Math.exp(-d * d * 1.6) * hovA, ryT;
         if (night) ryT = -(SIDE + (TURN - SIDE) * aT);
         else ryT = -(d > 0 ? 1 : -1) * FAN * (1 - Math.exp(-ad * 1.6));
+        if (g.kind === 'cap') ryT *= 0.35;   // кепка на фото уже вполоборота — сильно не крутим
         var shxT = (d > 0 ? 1 : -1) * SPREAD * S * (1 - Math.exp(-ad * 2.5)) * (night ? hovA : 1);
         var ry = ease(g, 'ry', ryT, WR, dt), a = clamp(ease(g, 'ha', aT, WR, dt), 0, 1), shx = ease(g, 'sx', shxT, WR * 1.1, dt);
         var z = a * (night ? 50 : 30) * S, sc = 1 + a * 0.035;
         g.v += (-K * g.sw - CD * g.v - fv * Math.exp(-d * d * 1.6) * PUSH) * dt; g.sw += g.v * dt;
-        if (g.sw > 6) { g.sw = 6; g.v *= -0.3; } else if (g.sw < -6) { g.sw = -6; g.v *= -0.3; }
+        if (g.sw > 2.5) { g.sw = 2.5; g.v = 0; } else if (g.sw < -2.5) { g.sw = -2.5; g.v = 0; }
         if (Math.abs(g.v) > 0.04 || Math.abs(g.sw) > 0.04) moving = true;
         var e = 1, op = 1;
         if (!g.ready) { e = 0; op = 0; }

@@ -102,14 +102,17 @@ function profile(img) {
   return out;
 }
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-// толщина вещи (доля ширины строки): у плеч тоньше, на груди объёмнее, к низу чуть тоньше
+// толщина вещи (доля ширины корпуса), как у настоящей вещи на плечиках: у крючка тонко, самая толстая — грудь,
+// к низу ткань сходится почти в ноль (сбоку — «капля», а не коробка).
+// Кепки на фото уже сняты вполоборота (объём есть на самом снимке) — им только лёгкий изгиб.
 function depthK(kind, v) {
-  if (kind === 'cap') return 0.4;
-  if (kind === 'bottom') return 0.1;
+  if (kind === 'cap') return 0.05;
+  if (kind === 'bottom') return 0.13 - 0.09 * sstep(0, 1, v);
   if (kind === 'flat') return 0.03;
-  return 0.1 + 0.12 * sstep(0, 0.3, v) - 0.05 * sstep(0.7, 1, v);
+  return 0.05 + 0.21 * sstep(0, 0.22, v) - 0.21 * sstep(0.28, 1, v);
 }
-// форма вещи в покое: каждая строка — полуэллипс от левого края ткани до правого (точки гуще к краям, чтобы бока были круглыми);
+// форма вещи в покое: каждая строка — «линза» от левого края ткани до правого (посередине толсто, к швам по бокам тонко —
+// перед и спинка сходятся острым краем, как у настоящей вещи; точки гуще к краям, чтобы край был гладким);
 // перед выпуклый вперёд, спинка (thick) — назад. Картинка ложится на перед без искажений: координаты = место на фото.
 function restShape(it, prof) {
   const d = it.d, L = it.L, uv = it.uv.array, uc = it.uvc.array, TH = it.thick, fr = d.kind === 'cap' ? 0.7 : 0.56;
@@ -122,7 +125,7 @@ function restShape(it, prof) {
     const v = j / (R - 1), a = prof ? prof[j][0] : 0, b = prof ? prof[j][1] : 1, mid = (a + b) / 2;
     const depth = depthK(d.kind, v) * Math.min(b - a, ref) * d.w * (d.thick || 1);
     for (let i = 0; i < C; i++) {
-      const k = j * C + i, ph = Math.PI * i / (C - 1), u = a + (b - a) * (1 - Math.cos(ph)) / 2, sn = Math.sin(ph);
+      const k = j * C + i, ph = Math.PI * i / (C - 1), u = a + (b - a) * (1 - Math.cos(ph)) / 2, sn = Math.pow(Math.sin(ph), 1.6);
       const e = 1 - sn, ui = u + Math.sign(mid - u) * Math.min(Math.abs(mid - u), 0.035 * e * e);
       L[k * 3] = u * d.w - d.hx; L[k * 3 + 1] = -(d.drop + v * d.h); L[k * 3 + 2] = depth * fr * sn;
       TH[k] = depth * sn;
@@ -199,11 +202,11 @@ function create(container, opts) {
       thick: new Float32Array(N), init: false, visible: false, z: 0, op: 1, rank: 0, sc: 1, phase: Math.random() * 6.28 };
     const pinRows = d.kind === 'cap' ? 1 : 3;
     for (let k = 0; k < N; k++) it.pin[k] = ((k / C) | 0) < pinRows ? 1 : 0;
-    // ткань плотная: низ мягче верха, но не «желе»; дальше maxDev от своей формы точка не уходит
+    // ткань тяжёлая и плотная (как худи из плотного футера): держит форму, низ чуть мягче верха; дальше maxDev от формы точка не уходит
     for (let j = 0; j < R; j++) {
       const v = j / (R - 1);
-      it.K[j] = (d.kind === 'cap' ? 460 : 380) * Math.pow(1 - v, 1.5) + (d.kind === 'cap' ? 80 : 30);
-      it.maxDev[j] = (4 + (d.kind === 'cap' ? 12 : 36) * v) * S;
+      it.K[j] = (d.kind === 'cap' ? 700 : 560) * Math.pow(1 - v, 1.2) + (d.kind === 'cap' ? 300 : 170);
+      it.maxDev[j] = (2 + (d.kind === 'cap' ? 3 : 12) * v) * S;
     }
 
     // в буфере две оболочки: 0..N-1 — перед (фото), N..2N-1 — спинка; по краям контура они сходятся
@@ -291,10 +294,10 @@ function create(container, opts) {
   }
 
   function step(it, h, inp) {
-    const P = it.P, Q = it.Q, T = it.T, K = it.K, pin = it.pin, hh = h * h, keep = Math.exp(-4.6 * h);
+    const P = it.P, Q = it.Q, T = it.T, K = it.K, pin = it.pin, hh = h * h, keep = Math.exp(-15 * h);   // сильное затухание — без дрожи
     const br = inp.breath, ph = it.phase;
-    const windX = (Math.sin(time * 0.6 + ph) * 0.6 + Math.sin(time * 1.5 + ph * 1.7) * 0.4) * 80 * S * br;
-    const windZ = Math.sin(time * 0.85 + ph * 2.3) * 110 * S * br;
+    const windX = (Math.sin(time * 0.6 + ph) * 0.6 + Math.sin(time * 1.5 + ph * 1.7) * 0.4) * 70 * S * br;
+    const windZ = Math.sin(time * 0.85 + ph * 2.3) * 90 * S * br;
     const rad = 110 * S, rad2 = rad * rad, spd = Math.min(1400, Math.hypot(inp.vx, inp.vy));
     const cvx = Math.max(-1400, Math.min(1400, inp.vx)), cvy = Math.max(-1400, Math.min(1400, inp.vy));
     const pk = D / Math.max(200, D - it.z), cx = inp.x / pk, cy = inp.y / pk;
@@ -308,7 +311,7 @@ function create(container, opts) {
       let ax = kk * (T[k3] - px) + windX * v * v, ay = kk * (T[k3 + 1] - py), az = kk * (T[k3 + 2] - pz) + windZ * v * v;
       if (inp.active) {
         const dx = px - cx, dy = py - cy, d2 = dx * dx + dy * dy;
-        if (d2 < rad2) { const f = 1 - Math.sqrt(d2) / rad, f2 = f * f; ax += cvx * 0.3 * f2; ay += cvy * 0.12 * f2; az -= (300 + spd * 0.22) * S * f2; }
+        if (d2 < rad2) { const f = 1 - Math.sqrt(d2) / rad, f2 = f * f; ax += cvx * 0.05 * f2; ay += cvy * 0.02 * f2; az -= (150 + spd * 0.05) * S * f2; }
       }
       Q[k3] = px; Q[k3 + 1] = py; Q[k3 + 2] = pz;
       P[k3] = px + vx + ax * hh; P[k3 + 1] = py + vy + ay * hh; P[k3 + 2] = pz + vz + az * hh;
