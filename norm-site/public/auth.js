@@ -15,6 +15,8 @@
   };
   var STATUS = ['new', 'confirmed', 'sewing', 'printing', 'shipped', 'done', 'cancelled'];
   var me = null, providers = {}, view = '', msgKey = '';
+  var pending = null;            // что сделать сразу после входа/регистрации (оформить заказ)
+  var RESUME = 'normResumeOrder'; // флаг на время входа через Google (страница перезагружается)
 
   function call(url, data) {
     var opt = data === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) };
@@ -52,11 +54,11 @@
 
   // ---------- окно ----------
   function open(v, msg) {
-    view = v; msgKey = msg || '';
+    view = v; msgKey = msg || (pending && v !== 'orders' ? 'need_login' : '');
     render(); modal.hidden = false;
     var f = body.querySelector('input'); if (f && window.innerWidth > 700) f.focus();
   }
-  function close() { modal.hidden = true; view = ''; }
+  function close() { modal.hidden = true; view = ''; pending = null; }
   $('authClose').addEventListener('click', close);
   modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
@@ -109,6 +111,7 @@
     var go = t.dataset.go;
     if (go === 'email' || go === 'phone') return open('reg-' + go);
     if (!providers[go]) { var m = $('authMsg'); if (m) m.textContent = T('soon'); return; }
+    if (pending) { try { sessionStorage.setItem(RESUME, '1'); } catch (er) {} }  // после возврата с Google — к оформлению
     location.href = '/api/auth/' + go;            // Google
   });
 
@@ -140,9 +143,10 @@
     call(url, data).then(function (d) {
       btn.disabled = false;
       if (d.ok_ && d.user) {
-        var fresh = view !== 'login';
+        var fresh = view !== 'login', next = pending;
         me = d.user; header(); prefill(); close();
         if (fresh && window.NormFX) window.NormFX.memberCard(me.name);   // карточка участника + конфетти
+        if (next) next();                                                // продолжить оформление заказа
         return;
       }
       say({ name: 'err_name', email: 'err_email', phone: 'err_phone', password: 'err_pass', exists: 'err_exists', rate: 'err_rate', bad: 'err_bad' }[d.error] || 'err_net');
@@ -170,14 +174,36 @@
   if (langBox) langBox.addEventListener('click', function () { setTimeout(function () { header(); if (!modal.hidden) render(); }, 0); });
 
   // ---------- старт ----------
-  call('/api/auth/me').then(function (d) {
+  var ready = call('/api/auth/me').then(function (d) {
     me = d.user || null; providers = d.providers || {};
     header(); prefill();
+    var resume = false;
+    try { resume = sessionStorage.getItem(RESUME) === '1'; sessionStorage.removeItem(RESUME); } catch (er) {}
     var q = new URLSearchParams(location.search), a = q.get('auth');
     if (a) {
       q.delete('auth'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
       if (a === 'fail') open('login', 'err_oauth');
       else if (a === 'soon') open('register', 'soon');
     }
+    // вернулись после входа через Google, начатого из оформления заказа — показать форму заказа
+    if (resume && me) {
+      var sec = $('order'), fm = $('formMsg');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (fm) fm.textContent = T('can_order');
+    }
   }).catch(function () { header(); });
+
+  // для app.js: заказ можно оформить только после входа
+  window.NormAuth = {
+    user: function () { return me; },
+    // cb выполнится сразу, если покупатель вошёл, иначе — после входа или регистрации
+    require: function (cb) {
+      ready.then(function () {
+        if (me) return cb();
+        pending = cb; open('register');
+      });
+    },
+    // сервер ответил «нужен вход» (например, сессия истекла)
+    lost: function () { me = null; header(); }
+  };
 })();

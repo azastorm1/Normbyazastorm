@@ -1203,12 +1203,14 @@
 
   // ---------------- оформление ----------------
   function submitOrder(e) {
-    e.preventDefault();
+    if (e) e.preventDefault();
+    var msg = $('formMsg'), Auth = window.NormAuth;
+    if (!CART.length) { msg.textContent = 'Корзина пуста — добавь вещь из магазина или конструктора'; FX.shake($('submitBtn')); return; }
+    // заказ — только для зарегистрированных: сначала вход/регистрация, потом оформление продолжится само
+    if (Auth && !Auth.user()) { msg.textContent = T('need_login'); Auth.require(function () { msg.textContent = ''; submitOrder(); }); return; }
     var name = $('fName').value.trim(), phone = $('fPhone').value.trim();
-    var msg = $('formMsg');
     if (name.length < 2) { msg.textContent = 'Укажи имя'; $('fName').focus(); FX.shake($('fName')); return; }
     if (phone.replace(/\D/g, '').length < 7) { msg.textContent = 'Укажи телефон'; $('fPhone').focus(); FX.shake($('fPhone')); return; }
-    if (!CART.length) { msg.textContent = 'Корзина пуста — добавь вещь из магазина или конструктора'; FX.shake($('submitBtn')); return; }
     var btn = $('submitBtn'); btn.disabled = true; msg.textContent = T('sending');
     var label = btn.textContent; btn.textContent = T('sending'); btn.classList.add('sending'); // иголка с ниткой бежит по кнопке
     var unsend = function () { btn.classList.remove('sending'); btn.textContent = label; };
@@ -1229,6 +1231,9 @@
           if (window.normCourier) window.normCourier(btn, showOk); else showOk();
           CART = []; saveCart(); updateCartUI();
           $('form').reset(); msg.textContent = '';
+        } else if (res.d.error === 'auth') {           // сессия истекла или вход не выполнен
+          msg.textContent = T('need_login');
+          if (Auth) { Auth.lost(); Auth.require(function () { msg.textContent = ''; submitOrder(); }); }
         } else { msg.textContent = res.d.error === 'invalid' ? 'Проверь имя и телефон' : 'Ошибка. Попробуй ещё раз.'; }
       })
       .catch(function () { btn.disabled = false; unsend(); msg.textContent = 'Нет связи с сервером.'; });

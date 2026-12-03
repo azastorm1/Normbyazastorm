@@ -492,6 +492,7 @@ async function api(req, res, u) {
     }
 
     if (m === 'POST' && p === '/api/orders') {
+      const acc = currentUser(req); if (!acc) return json(res, 401, { error: 'auth' }); // заказ — только после входа/регистрации
       const k = ip(req), now = Date.now(), r = (rate.get(k) || []).filter(t => now - t < 3600e3);
       if (r.length >= 10) return json(res, 429, { error: 'rate' });
       const b = await readJson(req, 12e6);
@@ -532,7 +533,7 @@ async function api(req, res, u) {
         config: first.config, price: total, preview: first.preview, photo: first.photo, refImg: first.refImg, rights: true
       };
       if (bundle.off) { o.discount = bundle.off; o.bundles = bundle.pairs; }
-      const acc = currentUser(req); if (acc) o.userId = acc.id; // заказ виден в «Мои заказы»
+      o.userId = acc.id; // заказ виден в «Мои заказы»
       db.orders.unshift(o); save();
       return json(res, 200, { number: o.number });
     }
