@@ -473,6 +473,15 @@ async function refImage(link) {
 const refRate = new Map();
 
 const ai = require('./ai.js');
+const tg = require('./telegram.js');
+// файл картинки заказа на диске: загрузки (/uploads/…) или фото товара из public/
+function localFile(url) {
+  if (typeof url !== 'string' || !url.startsWith('/')) return null;
+  let p; try { p = decodeURIComponent(url.split('?')[0]); } catch (e) { return null; }
+  const f = p.startsWith('/uploads/') ? path.join(UP, path.basename(p)) : path.join(PUB, path.normalize(p));
+  if (!f.startsWith(UP + path.sep) && !f.startsWith(PUB + path.sep)) return null;
+  return fs.existsSync(f) ? f : null;
+}
 const aiText = (v, n) => str(v, n).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const ITEM = { tee: 'футболка', polo: 'поло финка', hoodie: 'худи', cap: 'кепка', joggers: 'джоггеры', shorts: 'шорты', sneakers: 'кроссовки' };
@@ -535,6 +544,12 @@ async function api(req, res, u) {
       if (bundle.off) { o.discount = bundle.off; o.bundles = bundle.pairs; }
       o.userId = acc.id; // заказ виден в «Мои заказы»
       db.orders.unshift(o); save();
+      tg.notifyOrder(o, {           // заявка в Telegram (если заданы TELEGRAM_BOT_TOKEN и TELEGRAM_CHAT_ID); ответ покупателю не ждёт
+        user: pubUser(acc), admin: baseUrl(req) + '/admin', itemName: k => ITEM[k] || k,
+        colorName: id => { const c = db.settings.colors.find(x => x.id === id); return c ? c.ru : COLOR_NAME[id] ? COLOR_NAME[id].ru : id || ''; },
+        designName: id => { const d = db.designs.find(x => x.id === id); return d && d.name ? d.name.ru : ''; },
+        product: id => db.products.find(x => x.id === id), file: localFile
+      });
       return json(res, 200, { number: o.number });
     }
 
