@@ -21,7 +21,8 @@ if (!ADMIN_PASSWORD) { console.error('Ошибка: задайте ADMIN_PASSWOR
 fs.mkdirSync(UP, { recursive: true });
 // постоянное хранение во внешней базе (Neon), если задан DATABASE_URL: сначала скачиваем данные, потом читаем db.json
 const store = require('./store');
-store.restoreSync(DATA);
+const STORE_INFO = store.restoreSync(DATA);
+const HAS_PG = (() => { try { require.resolve('pg'); return true; } catch (e) { return false; } })();
 
 // ---- база (один JSON-файл) ----
 const DB_FILE = path.join(DATA, 'db.json');
@@ -588,6 +589,9 @@ async function api(req, res, u) {
       const o = db.orders.find(x => x.number === n && ph.length >= 7 && x.customer.phone.replace(/\D/g, '').endsWith(ph.slice(-7)));
       return o ? json(res, 200, { number: o.number, status: o.status, updatedAt: o.updatedAt }) : json(res, 404, { error: 'not_found' });
     }
+
+    // служебная проверка: где хранятся данные (внешняя база или только файл на сервере) и установлен ли драйвер базы
+    if (m === 'GET' && p === '/api/health') return json(res, 200, { ok: true, storage: STORE_INFO.enabled ? 'database' : 'file', restored: !!STORE_INFO.db, pg: HAS_PG, up: Math.round(process.uptime()) });
 
     // ---- аккаунты ----
     if (m === 'GET' && p === '/api/auth/me') return json(res, 200, { user: pubUser(currentUser(req)) || null, providers: PROVIDERS });
