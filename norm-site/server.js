@@ -289,6 +289,39 @@ if (db.dripV !== 1) {
   }
   db.dripV = 1; migrated = true;
 }
+// новые вещи линии Normisyou (05.12.2026): белое худи и тёмно-синие джоггеры; у обоих есть перед и спина.
+// Худи ставим после остальных худи, джоггеры — после остальных джоггеров.
+if (db.normisyouV !== 1) {
+  const addAfter = (cat, p) => { const at = db.products.map(q => q.category).lastIndexOf(cat); db.products.splice(at < 0 ? db.products.length : at + 1, 0, p); };
+  const lead = cat => (db.products.find(q => q.category === cat && q.leadTime) || {}).leadTime || '';
+  if (!db.products.some(p => p.id === 'p33')) {
+    const nm = 'Normisyou Hoodie', h = { id: 'p33', name: { ru: nm, uz: nm, en: nm }, category: 'hoodie' };
+    addAfter('hoodie', Object.assign(h, {
+      brand: '', color: 'white', styles: ['street', 'graph'], price: listPrice(h), sizes: ['S', 'M', 'L', 'XL'], available: true,
+      leadTime: lead('hoodie'),
+      desc: {
+        ru: 'Белое худи. На груди и на обоих рукавах — надпись Normisyou тёмно-синим. На спине — рассыпающийся циферблат с короной и надписью «Who cares, I’m already late».',
+        uz: "Oq xudi. Ko'kragida va ikkala yengida — to'q ko'k rangda Normisyou yozuvi. Orqasida — toj va «Who cares, I’m already late» yozuvi bilan sochilib ketayotgan soat siferblati.",
+        en: 'White hoodie. Navy Normisyou script on the chest and both sleeves. On the back, a scattering clock face with a crown and “Who cares, I’m already late”.'
+      },
+      photo: SIDE('n33-f'), photo2: SIDE('n33-b'), createdAt: new Date().toISOString()
+    }));
+  }
+  if (!db.products.some(p => p.id === 'p34')) {
+    const nm = 'Normisyou Pants', j = { id: 'p34', name: { ru: nm, uz: nm, en: nm }, category: 'joggers' };
+    addAfter('joggers', Object.assign(j, {
+      brand: '', color: 'navy', styles: ['street', 'min'], price: listPrice(j), sizes: ['S', 'M', 'L', 'XL'], available: true,
+      leadTime: lead('joggers'),
+      desc: {
+        ru: 'Тёмно-синие широкие джоггеры на резинке с завязками. Вдоль левой штанины — белая надпись Normisyou, сзади — маленькая белая корона.',
+        uz: "To'q ko'k keng joggerlar, rezinkali va bog'ichli. Chap pochasi bo'ylab — oq Normisyou yozuvi, orqasida — kichkina oq toj.",
+        en: 'Navy wide-leg joggers with an elastic drawstring waist. White Normisyou script down the left leg and a small white crown on the back.'
+      },
+      photo: SIDE('n34-f'), photo2: SIDE('n34-b'), createdAt: new Date().toISOString()
+    }));
+  }
+  db.normisyouV = 1; migrated = true;
+}
 if (migrated) save();
 const PHOTO_RE = /^(\/uploads\/[a-f0-9]+\.(png|jpg|webp)|\/collection\/n\d{2}\.jpg|\/collection\/sides\/n\d{2}-[fb]\.jpg|\/sneakers\/sn?\d{2}\.svg|\/images\/sneakers\/[a-z0-9-]+\.jpg)$/;
 function cleanProduct(b, cur) {

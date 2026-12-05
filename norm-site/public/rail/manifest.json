@@ -428,5 +428,45 @@
   "gw": 489,
   "gh": 820,
   "hookX": 0.495
+ },
+ "/collection/sides/n33-f.jpg": {
+  "img": "/rail/n33-f.webp?v=736ec48c",
+  "w": 637,
+  "h": 820,
+  "gx": 0,
+  "gy": 0,
+  "gw": 637,
+  "gh": 820,
+  "hookX": 0.506
+ },
+ "/collection/sides/n33-b.jpg": {
+  "img": "/rail/n33-b.webp?v=4582ab46",
+  "w": 581,
+  "h": 820,
+  "gx": 0,
+  "gy": 0,
+  "gw": 581,
+  "gh": 820,
+  "hookX": 0.483
+ },
+ "/collection/sides/n34-f.jpg": {
+  "img": "/rail/n34-f.webp?v=3534f4ed",
+  "w": 452,
+  "h": 820,
+  "gx": 0,
+  "gy": 0,
+  "gw": 452,
+  "gh": 820,
+  "hookX": 0.504
+ },
+ "/collection/sides/n34-b.jpg": {
+  "img": "/rail/n34-b.webp?v=8ac8c2d2",
+  "w": 436,
+  "h": 820,
+  "gx": 0,
+  "gy": 0,
+  "gw": 436,
+  "gh": 820,
+  "hookX": 0.465
  }
 }
