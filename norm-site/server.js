@@ -139,27 +139,29 @@ if (db.catalogFixV !== 1) {
   });
   db.catalogFixV = 1; migrated = true;
 }
-// ---- прайс-лист бренда (ноябрь 2026, «не окончательные цены»; 29.11.2026: худи 300 000, зипка 350 000, поло 250 000) ----
+// ---- прайс-лист бренда («не окончательные цены»; последний — 05.12.2026: футболки 200 000, джоггеры 450 000) ----
 // цена за вещь по типу: готовые вещи коллекции и основа в конструкторе. 0 = «по запросу».
-const PRICE_LIST = { tee: 250000, polo: 250000, cap: 150000, shorts: 350000, joggers: 350000, hoodie: 300000 }; // 30.11.2026: джоггеры 350 000
+const PRICE_LIST = { tee: 200000, polo: 250000, cap: 150000, shorts: 350000, joggers: 450000, hoodie: 300000 };
 // зип-худи (на молнии) — отдельная цена; в магазине они во вкладке «Худи», узнаём по слову Zip в названии
 const ZIP_PRICE = 350000;
 const isZip = p => p.category === 'hoodie' && /\bzip\b/i.test((p.name && (p.name.en || p.name.ru)) || '');
 const listPrice = p => isZip(p) ? ZIP_PRICE : (PRICE_LIST[p.category] || 0);
-// комплекты: цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта.
-// Поло подешевело на 50 000, джоггеры — на 100 000: комплекты с ними дешевле на столько же, чтобы скидка за комплект осталась прежней.
+// комплекты (прайс-лист 05.12.2026): цена пары вещей вместе; скидка = сумма по прайсу − цена комплекта.
+// Если комплект по прайсу не дешевле, чем по отдельности, скидки просто нет (покупатель платит сумму по отдельности).
+// «Худи и джоггер» 650 000 и «Зипка и джоггер» 700 000 — одна пара hoodie+joggers: скидка 100 000 в обоих случаях
+// (300 000 + 450 000 − 650 000 = 350 000 + 450 000 − 700 000).
 const BUNDLES = [
-  { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 500000 }, { a: 'tee', b: 'cap', price: 350000 },
-  { a: 'tee', b: 'polo', price: 450000 }, { a: 'polo', b: 'shorts', price: 550000 }, { a: 'polo', b: 'joggers', price: 500000 },
-  { a: 'polo', b: 'cap', price: 350000 }, { a: 'shorts', b: 'joggers', price: 600000 }, { a: 'shorts', b: 'cap', price: 450000 },
-  { a: 'joggers', b: 'cap', price: 450000 }
+  { a: 'tee', b: 'shorts', price: 550000 }, { a: 'tee', b: 'joggers', price: 600000 }, { a: 'tee', b: 'cap', price: 350000 },
+  { a: 'tee', b: 'polo', price: 500000 }, { a: 'polo', b: 'shorts', price: 600000 }, { a: 'polo', b: 'joggers', price: 650000 },
+  { a: 'polo', b: 'cap', price: 400000 }, { a: 'shorts', b: 'joggers', price: 700000 }, { a: 'shorts', b: 'cap', price: 450000 },
+  { a: 'joggers', b: 'cap', price: 550000 }, { a: 'hoodie', b: 'joggers', price: 650000 }
 ];
 // один раз: цены из прайса всем вещам коллекции и в настройки (на Render база новая после каждого обновления — применяется каждый раз)
-if (db.pricesV !== 3) {
+if (db.pricesV !== 4) {
   db.settings.prices = Object.assign({ base: 0, print: 0, emb: 0, custom: 0 }, db.settings.prices, { items: Object.assign({}, PRICE_LIST) });
   db.settings.bundles = BUNDLES.map(x => Object.assign({}, x));
   db.products.forEach(p => { if (p.category !== 'sneakers' && listPrice(p) > 0) p.price = listPrice(p); });
-  db.pricesV = 3; migrated = true;
+  db.pricesV = 4; migrated = true;
 }
 // скидка за комплекты в заказе: units — список типов вещей (по штуке); выгодные пары подбираются первыми
 function bundleDiscount(units, s) {
@@ -473,15 +475,6 @@ async function refImage(link) {
 const refRate = new Map();
 
 const ai = require('./ai.js');
-const tg = require('./telegram.js');
-// файл картинки заказа на диске: загрузки (/uploads/…) или фото товара из public/
-function localFile(url) {
-  if (typeof url !== 'string' || !url.startsWith('/')) return null;
-  let p; try { p = decodeURIComponent(url.split('?')[0]); } catch (e) { return null; }
-  const f = p.startsWith('/uploads/') ? path.join(UP, path.basename(p)) : path.join(PUB, path.normalize(p));
-  if (!f.startsWith(UP + path.sep) && !f.startsWith(PUB + path.sep)) return null;
-  return fs.existsSync(f) ? f : null;
-}
 const aiText = (v, n) => str(v, n).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const ITEM = { tee: 'футболка', polo: 'поло финка', hoodie: 'худи', cap: 'кепка', joggers: 'джоггеры', shorts: 'шорты', sneakers: 'кроссовки' };
@@ -501,7 +494,6 @@ async function api(req, res, u) {
     }
 
     if (m === 'POST' && p === '/api/orders') {
-      const acc = currentUser(req); if (!acc) return json(res, 401, { error: 'auth' }); // заказ — только после входа/регистрации
       const k = ip(req), now = Date.now(), r = (rate.get(k) || []).filter(t => now - t < 3600e3);
       if (r.length >= 10) return json(res, 429, { error: 'rate' });
       const b = await readJson(req, 12e6);
@@ -542,14 +534,8 @@ async function api(req, res, u) {
         config: first.config, price: total, preview: first.preview, photo: first.photo, refImg: first.refImg, rights: true
       };
       if (bundle.off) { o.discount = bundle.off; o.bundles = bundle.pairs; }
-      o.userId = acc.id; // заказ виден в «Мои заказы»
+      const acc = currentUser(req); if (acc) o.userId = acc.id; // заказ виден в «Мои заказы»
       db.orders.unshift(o); save();
-      tg.notifyOrder(o, {           // заявка в Telegram (если заданы TELEGRAM_BOT_TOKEN и TELEGRAM_CHAT_ID); ответ покупателю не ждёт
-        user: pubUser(acc), admin: baseUrl(req) + '/admin', itemName: k => ITEM[k] || k,
-        colorName: id => { const c = db.settings.colors.find(x => x.id === id); return c ? c.ru : COLOR_NAME[id] ? COLOR_NAME[id].ru : id || ''; },
-        designName: id => { const d = db.designs.find(x => x.id === id); return d && d.name ? d.name.ru : ''; },
-        product: id => db.products.find(x => x.id === id), file: localFile
-      });
       return json(res, 200, { number: o.number });
     }
 
