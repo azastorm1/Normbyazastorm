@@ -1,5 +1,5 @@
 'use strict';
-// Norm by Azastorm — сервер магазина. Без внешних зависимостей, нужен Node.js 18+.
+// Norm by Azastorm — сервер магазина. Нужен Node.js 18+ и npm install (ИИ-стилист — @anthropic-ai/sdk, внешняя база — pg).
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), dns = require('dns').promises;
 
 // ---- .env ----
@@ -19,6 +19,9 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const SECURE = PUBLIC_URL.startsWith('https://');
 if (!ADMIN_PASSWORD) { console.error('Ошибка: задайте ADMIN_PASSWORD в файле .env'); process.exit(1); }
 fs.mkdirSync(UP, { recursive: true });
+// постоянное хранение во внешней базе (Neon), если задан DATABASE_URL: сначала скачиваем данные, потом читаем db.json
+const store = require('./store');
+store.restoreSync(DATA);
 
 // ---- база (один JSON-файл) ----
 const DB_FILE = path.join(DATA, 'db.json');
@@ -43,7 +46,7 @@ let db;
 try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (e) { db = JSON.parse(JSON.stringify(DEFAULT)); }
 for (const k of Object.keys(DEFAULT)) if (!(k in db)) db[k] = JSON.parse(JSON.stringify(DEFAULT[k]));
 for (const k of Object.keys(DEFAULT.settings)) if (!(k in db.settings)) db.settings[k] = JSON.parse(JSON.stringify(DEFAULT.settings[k]));
-function save() { const t = DB_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(db)); fs.renameSync(t, DB_FILE); }
+function save() { const t = DB_FILE + '.tmp', s = JSON.stringify(db); fs.writeFileSync(t, s); fs.renameSync(t, DB_FILE); store.pushDb(s); }
 save();
 
 // ---- \u0442\u043e\u0432\u0430\u0440\u044b \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 ----
@@ -373,10 +376,10 @@ function saveImage(d) {
   const buf = Buffer.from(d.slice(i + 1), 'base64');
   if (!buf.length || buf.length > 6 * 1024 * 1024) return null;
   const name = crypto.randomBytes(12).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
-  fs.writeFileSync(path.join(UP, name), buf);
+  fs.writeFileSync(path.join(UP, name), buf); store.pushFile(name, buf);
   return { url: '/uploads/' + name, buf, mime: 'image/' + m[1], name };
 }
-function rmFile(url) { if (typeof url === 'string' && /^\/uploads\/[a-f0-9]+\.(png|jpg|webp)$/.test(url)) fs.unlink(path.join(DATA, url), () => {}); }
+function rmFile(url) { if (typeof url === 'string' && /^\/uploads\/[a-f0-9]+\.(png|jpg|webp)$/.test(url)) { fs.unlink(path.join(DATA, url), () => {}); store.removeFile(path.basename(url)); } }
 
 // ---- сессии админа ----
 const sessions = new Map(), fails = new Map();
